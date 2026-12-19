@@ -1602,45 +1602,19 @@ code {
 
 .auth-brand-float {
   position: relative;
-  width: 92px;
-  height: 92px;
-  margin: 0 0 30px;
+  width: 70px;
+  height: 70px;
+  margin: 0 0 24px;
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: brand-float 5s ease-in-out infinite;
-}
-
-.auth-brand-ring {
-  position: absolute;
-  inset: 0;
-  border: 1px solid rgba(59, 142, 234, 0.2);
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(94, 234, 212, 0.28), rgba(240, 253, 250, 0));
-  box-shadow: 0 18px 40px rgba(26, 95, 180, 0.2);
-}
-
-.auth-brand-ring::after {
-  content: '';
-  position: absolute;
-  inset: 9px;
-  border: 1px dashed rgba(59, 142, 234, 0.24);
-  border-radius: 50%;
 }
 
 .auth-logo {
-  position: relative;
-  z-index: 1;
-  width: 62px;
-  height: 62px;
-  border-radius: 18px;
+  width: 66px;
+  height: 66px;
+  border-radius: 16px;
   object-fit: cover;
-  box-shadow: 0 12px 28px rgba(7, 26, 51, 0.24);
-}
-
-@keyframes brand-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-8px); }
 }
 
 .eyebrow {
@@ -1756,16 +1730,15 @@ code {
   align-items: flex-end;
   padding: 56px;
   overflow: hidden;
-  background-image: url('https://images.pexels.com/photos/4239091/pexels-photo-4239091.jpeg?auto=compress&cs=tinysrgb&w=1600&h=2000&fit=crop');
+  background-image: url('/auth-cleaning.jpg');
   background-size: cover;
-  background-position: center 35%;
+  background-position: center;
 }
 
 .auth-visual-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(150deg, rgba(16, 63, 120, 0.46), rgba(7, 26, 51, 0.68));
-  backdrop-filter: blur(4px);
+  background: linear-gradient(180deg, rgba(7, 26, 51, 0.02) 28%, rgba(7, 26, 51, 0.72) 100%);
 }
 
 .auth-visual-copy {

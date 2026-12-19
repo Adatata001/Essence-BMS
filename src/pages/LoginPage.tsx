@@ -31,10 +31,21 @@ export function LoginPage() {
 
   return (
     <div className="auth-page">
+      <div className="auth-visual" aria-hidden="true">
+        <div className="auth-visual-overlay" />
+        <div className="auth-visual-copy">
+          <p className="eyebrow">Spotless operations</p>
+          <h2>Every clean, every client, every naira accounted for.</h2>
+          <p>
+            Track recurring customers, field staff payments, transport costs and real profit
+            from one calm dashboard.
+          </p>
+        </div>
+      </div>
+
       <div className="auth-form-side">
         <div className="auth-form-wrap">
           <div className="auth-brand-float">
-            <span className="auth-brand-ring" />
             <img className="auth-logo" src={getBrandLogo()} alt="Essence Cleaning Services logo" />
           </div>
           <div className="auth-heading">
@@ -105,18 +116,6 @@ export function LoginPage() {
 
           <p className="auth-footnote">
             Private workspace. Only the configured administrator can sign in.
-          </p>
-        </div>
-      </div>
-
-      <div className="auth-visual" aria-hidden="true">
-        <div className="auth-visual-overlay" />
-        <div className="auth-visual-copy">
-          <p className="eyebrow">Spotless operations</p>
-          <h2>Every clean, every client, every naira accounted for.</h2>
-          <p>
-            Track recurring customers, field staff payments, transport costs and real profit
-            from one calm dashboard.
           </p>
         </div>
       </div>
