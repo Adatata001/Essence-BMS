@@ -1,5 +1,5 @@
 const LOGO_KEY = 'essence-brand-logo'
-const DEFAULT_LOGO = '/essicon.jpeg'
+const DEFAULT_LOGO = '/essicon.png'
 
 export function getBrandLogo(): string {
   return localStorage.getItem(LOGO_KEY) || DEFAULT_LOGO
@@ -12,6 +12,8 @@ export function applyFavicon(): void {
   link.href = logo
   link.type = logo.startsWith('data:image/png')
     ? 'image/png'
+    : logo.endsWith('.png')
+      ? 'image/png'
     : logo.endsWith('.svg')
       ? 'image/svg+xml'
       : 'image/jpeg'

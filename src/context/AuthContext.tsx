@@ -33,7 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!supabaseConfigured) {
-      setNotice('Supabase is not configured. Add your credentials to .env.')
+      setNotice('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your hosting environment, then rebuild.')
       setLoading(false)
       return
     }

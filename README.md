@@ -14,7 +14,7 @@ Single-admin business management system for Google Form responses, clients, serv
 - Jobs with pending, completed, rejected, and paid statuses
 - Expenses such as transport, supplies, fuel, and equipment
 - Staff records with weekly, monthly, or per-job salary structures and dated payment history
-- `essicon.jpeg` used as the default logo and favicon; Settings can upload a replacement
+- `essicon.png` used as the default logo and favicon; Settings can upload a replacement
 
 ## Setup
 
@@ -93,7 +93,7 @@ Settings shows the detected column headers so you can confirm the mapping.
 
 ## Branding
 
-`public/essicon.jpeg` is the default logo and favicon. Open **Settings** to upload a replacement; it updates the sidebar, sign-in page, and favicon in that browser.
+`public/essicon.png` is the default logo and favicon. Open **Settings** to upload a replacement; it updates the sidebar, sign-in page, and favicon in that browser.
 
 ## Scripts
 

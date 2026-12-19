@@ -1830,8 +1830,10 @@ code {
   }
   .auth-form-wrap { margin: 0 auto; }
   .auth-brand-float { margin-left: auto; margin-right: auto; }
-  .auth-form-row-end { justify-content: center; }
-  .auth-form .text-link { margin: 0 auto; }
+  .auth-form { text-align: left; }
+  .auth-form .field > span { text-align: left; }
+  .auth-form-row-end { justify-content: flex-start; }
+  .auth-form .text-link { margin: 0; }
   .auth-heading h1 { font-size: 29px; }
   .auth-visual-copy h2 { font-size: 30px; }
   .table-toolbar { align-items: stretch; flex-direction: column; }

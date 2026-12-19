@@ -56,7 +56,7 @@ export function LoginPage() {
 
           {(notice || !supabaseConfigured) && (
             <div className="alert alert-warning">
-              {notice || 'Supabase is not configured. Add your credentials to .env.'}
+              {notice || 'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your hosting environment, then rebuild.'}
             </div>
           )}
 
