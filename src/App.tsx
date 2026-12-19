@@ -1,7 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
-import { SheetProvider } from './context/SheetContext'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { PublicOnlyRoute } from './components/PublicOnlyRoute'
 import { AppLayout } from './components/AppLayout'
@@ -23,10 +22,9 @@ const DashboardPage = lazy(() =>
 export function App() {
   return (
     <AuthProvider>
-      <SheetProvider>
-        <BrowserRouter>
-          <Suspense fallback={<Loader fullPage label="Loading page" />}>
-            <Routes>
+      <BrowserRouter>
+        <Suspense fallback={<Loader fullPage label="Loading page" />}>
+          <Routes>
             <Route path="/login" element={<PublicOnlyRoute><LoginPage /></PublicOnlyRoute>} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -45,10 +43,9 @@ export function App() {
             </Route>
 
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
-            </Routes>
-          </Suspense>
-        </BrowserRouter>
-      </SheetProvider>
+          </Routes>
+        </Suspense>
+      </BrowserRouter>
     </AuthProvider>
   )
 }

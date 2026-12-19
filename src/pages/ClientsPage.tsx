@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Download, Mail, MapPin, Pencil, Phone, Plus, Search, Trash2, Users } from 'lucide-react'
 import { useCollection } from '../lib/useCollection'
-import { useSheets } from '../context/SheetContext'
 import { supabase } from '../lib/supabase'
 import { initials } from '../lib/format'
+import { csvFilename, downloadCsv } from '../lib/csv'
+import { CLEANING_OPTIONS, PROPERTY_OPTIONS, normalizePropertyType, propertyLabel } from '../lib/cleaning'
 import { PageHeader } from '../components/PageHeader'
 import { Modal } from '../components/Modal'
 import { EmptyState } from '../components/EmptyState'
@@ -22,7 +23,6 @@ interface ClientRow {
   propertyType: string
   notes: string
   source: RecordSource
-  created_at: string
 }
 
 interface ClientForm {
@@ -45,18 +45,8 @@ const emptyForm: ClientForm = {
   notes: '',
 }
 
-const cleaningOptions = [
-  'Standard Cleaning',
-  'Residential Cleaning',
-  'Business Cleaning',
-  'Deep Cleaning',
-  'Move-out Cleaning',
-  'Other',
-]
-
 export function ClientsPage() {
   const clients = useCollection<Client>('clients', 'created_at')
-  const sheets = useSheets()
   const [query, setQuery] = useState('')
   const [form, setForm] = useState<ClientForm>(emptyForm)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -64,43 +54,27 @@ export function ClientsPage() {
   const [saving, setSaving] = useState(false)
   const [actionError, setActionError] = useState('')
 
-  const rows = useMemo<ClientRow[]>(() => {
-    const manual: ClientRow[] = clients.items.map((client) => ({
-      id: client.id,
-      full_name: client.full_name,
-      phone: client.phone ?? '',
-      email: client.email ?? '',
-      address: client.address ?? '',
-      cleaningType: client.cleaning_type ?? '',
-      propertyType: client.property_type ?? '',
-      notes: client.notes ?? '',
-      source: 'manual',
-      created_at: client.created_at,
-    }))
-
-    const fromSheet: ClientRow[] = sheets.clients
-      .filter((client) => client.name)
-      .map((client) => ({
-        id: `sheet-${client.rowId}`,
-        full_name: client.name,
-        phone: client.phone,
-        email: client.email,
-        address: client.address,
-        cleaningType: client.cleaningType,
-        propertyType: client.propertyType,
-        notes: client.notes,
-        source: 'sheet',
-        created_at: '',
-      }))
-
-    return [...manual, ...fromSheet]
-  }, [clients.items, sheets.clients])
+  const rows = useMemo<ClientRow[]>(
+    () =>
+      clients.items.map((client) => ({
+        id: client.id,
+        full_name: client.full_name,
+        phone: client.phone ?? '',
+        email: client.email ?? '',
+        address: client.address ?? '',
+        cleaningType: client.cleaning_type ?? '',
+        propertyType: client.property_type ?? '',
+        notes: client.notes ?? '',
+        source: client.source,
+      })),
+    [clients.items],
+  )
 
   const filtered = useMemo(() => {
     const search = query.trim().toLowerCase()
     if (!search) return rows
     return rows.filter((client) =>
-      [client.full_name, client.phone, client.email, client.address, client.cleaningType]
+      [client.full_name, client.phone, client.email, client.address, client.cleaningType, propertyLabel(client.propertyType)]
         .join(' ')
         .toLowerCase()
         .includes(search),
@@ -115,14 +89,13 @@ export function ClientsPage() {
   }
 
   const openEdit = (client: ClientRow) => {
-    const property = client.propertyType.toLowerCase()
     setForm({
       full_name: client.full_name,
       phone: client.phone,
       email: client.email,
       address: client.address,
-      cleaningType: client.cleaningType || 'Other',
-      propertyType: property === 'business' ? 'business' : property === 'residential' ? 'residential' : '',
+      cleaningType: client.cleaningType || 'Standard Cleaning',
+      propertyType: normalizePropertyType(client.propertyType),
       notes: client.notes,
     })
     setEditingId(client.id)
@@ -170,40 +143,30 @@ export function ClientsPage() {
   }
 
   const exportCsv = () => {
-    const header = ['Name', 'Phone', 'Email', 'Address', 'Cleaning Type', 'Property Type', 'Notes', 'Source']
-    const escape = (value: string) => `"${value.replace(/"/g, '""')}"`
-    const lines = filtered.map((client) =>
-      [
+    downloadCsv(csvFilename('essence-clients'), [
+      ['Name', 'Phone', 'Email', 'Address', 'Cleaning Type', 'Property Type', 'Notes', 'Source'],
+      ...filtered.map((client) => [
         client.full_name,
         client.phone,
         client.email,
         client.address,
         client.cleaningType,
-        client.propertyType,
+        propertyLabel(client.propertyType),
         client.notes,
         client.source,
-      ]
-        .map(escape)
-        .join(','),
-    )
-    const blob = new Blob([[header.join(','), ...lines].join('\n')], { type: 'text/csv' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'essence-clients.csv'
-    link.click()
-    URL.revokeObjectURL(url)
+      ]),
+    ])
   }
 
   return (
     <div className="page-stack">
       <PageHeader
         title="Clients"
-        description="Form responses and manual records in one customer list."
+        description="Synced sheet records and manual clients in one list."
         action={
           <>
             <button className="button button-secondary" type="button" onClick={exportCsv}>
-              <Download size={16} /> Export
+              <Download size={16} /> Export CSV
             </button>
             <button className="button button-primary" type="button" onClick={openAdd}>
               <Plus size={16} /> Add client
@@ -212,11 +175,7 @@ export function ClientsPage() {
         }
       />
 
-      {(sheets.errors.responses || clients.error || actionError) && (
-        <div className="alert alert-warning">
-          {actionError || clients.error || sheets.errors.responses}
-        </div>
-      )}
+      {(clients.error || actionError) && <div className="alert alert-warning">{actionError || clients.error}</div>}
 
       <section className="card">
         <div className="table-toolbar">
@@ -238,7 +197,7 @@ export function ClientsPage() {
           <EmptyState
             icon={<Users size={24} />}
             title="No clients found"
-            description="Add a client manually or connect your Google Form response sheet."
+            description="The 6:00 PM sync will add sheet records here, or you can add one manually."
             action={
               <button className="button button-primary button-sm" type="button" onClick={openAdd}>
                 <Plus size={15} /> Add client
@@ -285,37 +244,23 @@ export function ClientsPage() {
                     <td>
                       <div className="cleaning-cell">
                         <span>{client.cleaningType || '—'}</span>
-                        {client.propertyType && (
-                          <span className={`property-badge property-${client.propertyType.toLowerCase()}`}>
-                            {client.propertyType}
+                        {propertyLabel(client.propertyType) && (
+                          <span className={`property-badge property-${normalizePropertyType(client.propertyType) || 'residential'}`}>
+                            {propertyLabel(client.propertyType)}
                           </span>
                         )}
                       </div>
                     </td>
                     <td><SourceBadge source={client.source} /></td>
                     <td>
-                      {client.source === 'manual' ? (
-                        <div className="row-actions">
-                          <button
-                            className="icon-button"
-                            type="button"
-                            aria-label="Edit client"
-                            onClick={() => openEdit(client)}
-                          >
-                            <Pencil size={16} />
-                          </button>
-                          <button
-                            className="icon-button icon-button-danger"
-                            type="button"
-                            aria-label="Delete client"
-                            onClick={() => void remove(client.id)}
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="muted">Read only</span>
-                      )}
+                      <div className="row-actions">
+                        <button className="icon-button" type="button" aria-label="Edit client" onClick={() => openEdit(client)}>
+                          <Pencil size={16} />
+                        </button>
+                        <button className="icon-button icon-button-danger" type="button" aria-label="Delete client" onClick={() => void remove(client.id)}>
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -328,79 +273,53 @@ export function ClientsPage() {
       {modalOpen && (
         <Modal
           title={editingId ? 'Edit client' : 'Add client'}
-          description="Use this for customers who did not submit the Google Form."
+          description="Add full details for customers who did not submit the form."
           onClose={() => setModalOpen(false)}
           wide
         >
           <form className="form-grid" onSubmit={(event) => void save(event)}>
             <label className="field">
               <span>Full name</span>
-              <input
-                value={form.full_name}
-                onChange={(event) => setForm({ ...form, full_name: event.target.value })}
-                required
-              />
+              <input value={form.full_name} onChange={(event) => setForm({ ...form, full_name: event.target.value })} required />
             </label>
             <label className="field">
               <span>Phone number</span>
-              <input
-                value={form.phone}
-                onChange={(event) => setForm({ ...form, phone: event.target.value })}
-                required
-              />
+              <input value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} required />
             </label>
             <label className="field field-full">
               <span>Address</span>
-              <input
-                value={form.address}
-                onChange={(event) => setForm({ ...form, address: event.target.value })}
-                required
-              />
+              <input value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} required />
             </label>
             <label className="field">
               <span>Email</span>
-              <input
-                type="email"
-                value={form.email}
-                onChange={(event) => setForm({ ...form, email: event.target.value })}
-              />
+              <input type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} />
             </label>
             <label className="field">
               <span>Cleaning type</span>
-              <select
-                value={form.cleaningType}
-                onChange={(event) => setForm({ ...form, cleaningType: event.target.value })}
-              >
-                {cleaningOptions.map((option) => <option value={option} key={option}>{option}</option>)}
+              <select value={form.cleaningType} onChange={(event) => setForm({ ...form, cleaningType: event.target.value })}>
+                {CLEANING_OPTIONS.map((option) => <option value={option} key={option}>{option}</option>)}
               </select>
             </label>
             <label className="field">
               <span>Property type</span>
               <select
                 value={form.propertyType}
-                onChange={(event) =>
-                  setForm({ ...form, propertyType: event.target.value as '' | PropertyType })
-                }
+                onChange={(event) => setForm({ ...form, propertyType: event.target.value as '' | PropertyType })}
                 required
               >
                 <option value="">Select one</option>
-                <option value="residential">Residential</option>
-                <option value="business">Business</option>
+                {PROPERTY_OPTIONS.map((option) => (
+                  <option value={option.value} key={option.value}>{option.label}</option>
+                ))}
               </select>
             </label>
-            <label className="field">
+            <label className="field field-full">
               <span>Notes</span>
-              <input
-                value={form.notes}
-                onChange={(event) => setForm({ ...form, notes: event.target.value })}
-                placeholder="Optional details"
-              />
+              <input value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} placeholder="Optional details" />
             </label>
             {actionError && <div className="alert alert-error field-full">{actionError}</div>}
             <div className="form-actions field-full">
-              <button className="button button-secondary" type="button" onClick={() => setModalOpen(false)}>
-                Cancel
-              </button>
+              <button className="button button-secondary" type="button" onClick={() => setModalOpen(false)}>Cancel</button>
               <button className="button button-primary" type="submit" disabled={saving}>
                 {saving ? 'Saving...' : editingId ? 'Save changes' : 'Add client'}
               </button>

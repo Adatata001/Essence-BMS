@@ -3,12 +3,12 @@ import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { adminEmail, adminPassword, businessName, supabaseConfigured } from '../lib/supabase'
+import { adminEmail, businessName, supabaseConfigured } from '../lib/supabase'
 import { getBrandLogo } from '../lib/brand'
 
 export function LoginPage() {
   const [email, setEmail] = useState(adminEmail)
-  const [password, setPassword] = useState(adminPassword)
+  const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)

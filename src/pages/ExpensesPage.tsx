@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { CreditCard, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { CreditCard, Download, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { useCollection } from '../lib/useCollection'
 import { supabase } from '../lib/supabase'
 import { dateLabel, money, todayInput } from '../lib/format'
+import { csvFilename, downloadCsv } from '../lib/csv'
 import { PageHeader } from '../components/PageHeader'
 import { Modal } from '../components/Modal'
 import { EmptyState } from '../components/EmptyState'
@@ -103,15 +104,27 @@ export function ExpensesPage() {
     await expenses.refresh()
   }
 
+  const exportCsv = () => {
+    downloadCsv(csvFilename('essence-expenses'), [
+      ['Date', 'Category', 'Amount', 'Notes'],
+      ...filtered.map((item) => [item.expense_date, item.category, Number(item.amount), item.notes ?? '']),
+    ])
+  }
+
   return (
     <div className="page-stack">
       <PageHeader
         title="Expenses"
         description="Track transport, supplies and every other running cost."
         action={
-          <button className="button button-primary" type="button" onClick={openAdd}>
-            <Plus size={16} /> Add expense
-          </button>
+          <>
+            <button className="button button-secondary" type="button" onClick={exportCsv}>
+              <Download size={16} /> Export CSV
+            </button>
+            <button className="button button-primary" type="button" onClick={openAdd}>
+              <Plus size={16} /> Add expense
+            </button>
+          </>
         }
       />
 
@@ -173,20 +186,10 @@ export function ExpensesPage() {
                     <td><strong className="negative">-{money(item.amount)}</strong></td>
                     <td>
                       <div className="row-actions">
-                        <button
-                          className="icon-button"
-                          type="button"
-                          aria-label="Edit expense"
-                          onClick={() => openEdit(item)}
-                        >
+                        <button className="icon-button" type="button" aria-label="Edit expense" onClick={() => openEdit(item)}>
                           <Pencil size={16} />
                         </button>
-                        <button
-                          className="icon-button icon-button-danger"
-                          type="button"
-                          aria-label="Delete expense"
-                          onClick={() => void remove(item.id)}
-                        >
+                        <button className="icon-button icon-button-danger" type="button" aria-label="Delete expense" onClick={() => void remove(item.id)}>
                           <Trash2 size={16} />
                         </button>
                       </div>

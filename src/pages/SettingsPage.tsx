@@ -1,18 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
-import { Link } from 'react-router-dom'
-import { CheckCircle2, KeyRound, RefreshCw, ShieldCheck, Upload, XCircle } from 'lucide-react'
+import { CheckCircle2, KeyRound, ShieldCheck, Upload, XCircle } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { useSheets } from '../context/SheetContext'
 import { adminEmail, businessName, currencyCode, supabaseConfigured } from '../lib/supabase'
-import { sheetConfigured } from '../lib/sheets'
 import { applyFavicon, clearBrandLogo, getBrandLogo, saveBrandLogo } from '../lib/brand'
 import { PageHeader } from '../components/PageHeader'
-import { dateLabel } from '../lib/format'
 
 export function SettingsPage() {
   const { requestPasswordReset } = useAuth()
-  const sheets = useSheets()
   const fileInput = useRef<HTMLInputElement>(null)
   const [logo, setLogo] = useState(getBrandLogo)
   const [message, setMessage] = useState('')
@@ -50,19 +45,8 @@ export function SettingsPage() {
           return
         }
         const side = Math.min(image.width, image.height)
-        context.drawImage(
-          image,
-          (image.width - side) / 2,
-          (image.height - side) / 2,
-          side,
-          side,
-          0,
-          0,
-          256,
-          256,
-        )
-        const dataUrl = canvas.toDataURL('image/png')
-        saveBrandLogo(dataUrl)
+        context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 256, 256)
+        saveBrandLogo(canvas.toDataURL('image/png'))
         setMessage('Logo saved and applied as the app favicon.')
       }
       image.src = String(reader.result)
@@ -86,10 +70,7 @@ export function SettingsPage() {
 
   return (
     <div className="page-stack">
-      <PageHeader
-        title="Settings"
-        description="Branding, spreadsheet connection and account security."
-      />
+      <PageHeader title="Settings" description="Branding, security, and sync setup." />
 
       {message && <div className="alert alert-success"><CheckCircle2 size={17} /> {message}</div>}
       {error && <div className="alert alert-error"><XCircle size={17} /> {error}</div>}
@@ -115,13 +96,7 @@ export function SettingsPage() {
                   Use default
                 </button>
               </div>
-              <input
-                ref={fileInput}
-                type="file"
-                accept="image/*"
-                hidden
-                onChange={uploadLogo}
-              />
+              <input ref={fileInput} type="file" accept="image/*" hidden onChange={uploadLogo} />
             </div>
           </div>
         </section>
@@ -129,37 +104,19 @@ export function SettingsPage() {
         <section className="card settings-card">
           <div className="card-header">
             <div>
-              <h3>Google Sheets</h3>
-              <p>Clients and services are read from your spreadsheet.</p>
+              <h3>Automatic Google Form sync</h3>
+              <p>Sheet updates are imported server-side at 6:00 PM every day.</p>
             </div>
-            <button className="button button-ghost button-sm" type="button" onClick={() => void sheets.refresh()}>
-              <RefreshCw size={15} className={sheets.loading ? 'spin' : ''} /> Sync now
-            </button>
           </div>
           <div className="config-list">
-            <div>
-              <span>Spreadsheet link</span>
-              {sheetConfigured ? <strong className="ok"><CheckCircle2 size={15} /> Connected</strong> : <strong className="bad"><XCircle size={15} /> Missing</strong>}
-            </div>
-            <div><span>Form responses</span><strong>{sheets.responses.length}</strong></div>
-            <div><span>Clients derived</span><strong>{sheets.clients.length}</strong></div>
-            <div><span>Services derived</span><strong>{sheets.services.length}</strong></div>
-            <div><span>Last checked</span><strong>{sheets.loadedAt ? dateLabel(sheets.loadedAt) : 'Never'}</strong></div>
+            <div><span>Schedule</span><strong>Daily 6:00 PM (Africa/Lagos)</strong></div>
+            <div><span>Method</span><strong>GitHub Actions + Supabase service key</strong></div>
+            <div><span>Manual status updates</span><strong>Done by you in Jobs</strong></div>
           </div>
-          {sheets.errors.responses && (
-            <div className="alert alert-warning">{sheets.errors.responses}</div>
-          )}
-          {sheets.headers.length > 0 && (
-            <div className="detected-headers">
-              <span>Detected columns</span>
-              <div>{sheets.headers.join(' · ')}</div>
-            </div>
-          )}
           <p className="settings-note">
-            Add your link in <code>.env</code> as <code>VITE_GOOGLE_SHEET_URL</code>. One Google Form
-            response sheet supplies clients, services and job requests. Set{' '}
-            <code>VITE_GOOGLE_RESPONSES_RANGE</code> if your tab is not named{' '}
-            <code>Form Responses 1</code>.
+            Add these repository secrets in GitHub: <code>SUPABASE_URL</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code>,
+            <code>GOOGLE_SHEET_URL</code>, and optionally <code>GOOGLE_API_KEY</code>, <code>GOOGLE_RESPONSES_RANGE</code>,
+            <code>GOOGLE_RESPONSES_GID</code>. Never put service keys in <code>VITE_</code> variables.
           </p>
         </section>
 
@@ -181,14 +138,11 @@ export function SettingsPage() {
           </div>
           <div className="security-note">
             <ShieldCheck size={18} />
-            <p>Sign-ups are blocked in the app and by a database trigger. Only the admin email above can access the system.</p>
+            <p>Only the admin email can sign in. The database enforces the same rule and blocks extra accounts. Sheet sync runs with server secrets, not browser keys.</p>
           </div>
           <button className="button button-secondary button-sm" type="button" onClick={() => void sendResetLink()} disabled={sending}>
             <KeyRound size={15} /> {sending ? 'Sending...' : 'Send password reset link'}
           </button>
-          <p className="settings-note">
-            After opening the reset email, use the <Link to="/reset-password" className="text-link">reset password page</Link> to choose a new password.
-          </p>
         </section>
       </div>
     </div>

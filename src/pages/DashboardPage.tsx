@@ -19,8 +19,8 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Briefcase,
+  CalendarClock,
   ClipboardCheck,
-  RefreshCw,
   Repeat2,
   Sparkles,
   TrendingDown,
@@ -29,30 +29,11 @@ import {
   Wallet,
 } from 'lucide-react'
 import { useCollection } from '../lib/useCollection'
-import { useSheets } from '../context/SheetContext'
-import { compactMoney, dateLabel, money, todayInput } from '../lib/format'
+import { compactMoney, dateLabel, money } from '../lib/format'
+import { csvFilename, downloadCsv } from '../lib/csv'
 import { Loader } from '../components/Loader'
 import { StatCard } from '../components/StatCard'
-import type {
-  Client,
-  Expense,
-  Job,
-  JobStatus,
-  SalaryPayment,
-  StaffMember,
-} from '../lib/types'
-
-type UnifiedJob = {
-  id: string
-  clientName: string
-  serviceName: string
-  amount: number
-  date: string
-  status: JobStatus
-  cleaningType: string
-  propertyType: string
-  source: 'manual' | 'sheet'
-}
+import type { Client, Expense, Job, JobStatus, SalaryPayment, StaffMember } from '../lib/types'
 
 type Activity = {
   id: string
@@ -61,6 +42,15 @@ type Activity = {
   amount: number
   date: string
   type: 'income' | 'expense' | 'payroll'
+}
+
+interface SyncRun {
+  id: string
+  status: string
+  rows_seen: number
+  rows_upserted: number
+  message: string | null
+  ran_at: string
 }
 
 const statusColors: Record<JobStatus, string> = {
@@ -87,45 +77,15 @@ export function DashboardPage() {
   const clients = useCollection<Client>('clients', 'created_at')
   const staff = useCollection<StaffMember>('staff', 'full_name', true)
   const salaryPayments = useCollection<SalaryPayment>('salary_payments', 'payment_date')
-  const sheets = useSheets()
-
-  const allJobs = useMemo<UnifiedJob[]>(() => {
-    const manual: UnifiedJob[] = jobs.items.map((job) => ({
-      id: job.id,
-      clientName: job.client_name,
-      serviceName: job.service_name,
-      amount: Number(job.amount),
-      date: job.job_date,
-      status: job.status,
-      cleaningType: job.cleaning_type ?? '',
-      propertyType: job.property_type ?? '',
-      source: 'manual',
-    }))
-
-    const form: UnifiedJob[] = sheets.responses
-      .filter((response) => response.name || response.serviceName)
-      .map((response) => ({
-        id: `sheet-${response.rowId}`,
-        clientName: response.name || 'Form respondent',
-        serviceName: response.serviceName || response.cleaningType || 'Cleaning Service',
-        amount: Number(response.amount),
-        date: response.date || todayInput(),
-        status: response.status,
-        cleaningType: response.cleaningType,
-        propertyType: response.propertyType,
-        source: 'sheet',
-      }))
-
-    return [...manual, ...form]
-  }, [jobs.items, sheets.responses])
+  const syncRuns = useCollection<SyncRun>('sync_runs', 'ran_at')
 
   const summary = useMemo(() => {
-    const revenue = allJobs
+    const revenue = jobs.items
       .filter((job) => job.status === 'paid' || job.status === 'completed')
-      .reduce((total, job) => total + job.amount, 0)
-    const outstanding = allJobs
+      .reduce((total, job) => total + Number(job.amount), 0)
+    const outstanding = jobs.items
       .filter((job) => job.status === 'pending')
-      .reduce((total, job) => total + job.amount, 0)
+      .reduce((total, job) => total + Number(job.amount), 0)
     const operatingExpenses = expenses.items.reduce((total, item) => total + Number(item.amount), 0)
     const payroll = salaryPayments.items.reduce((total, item) => total + Number(item.amount), 0)
     const totalExpenses = operatingExpenses + payroll
@@ -133,16 +93,15 @@ export function DashboardPage() {
     const names = new Set<string>()
     ;[
       ...clients.items.map((client) => client.full_name),
-      ...sheets.clients.map((client) => client.name),
-      ...allJobs.map((job) => job.clientName),
+      ...jobs.items.map((job) => job.client_name),
     ].forEach((name) => {
       const cleaned = key(name)
       if (cleaned) names.add(cleaned)
     })
 
     const jobCounts = new Map<string, number>()
-    allJobs.forEach((job) => {
-      const cleaned = key(job.clientName)
+    jobs.items.forEach((job) => {
+      const cleaned = key(job.client_name)
       if (cleaned) jobCounts.set(cleaned, (jobCounts.get(cleaned) ?? 0) + 1)
     })
 
@@ -156,20 +115,21 @@ export function DashboardPage() {
       netProfit: revenue - totalExpenses,
       totalCustomers: names.size,
       recurring: [...jobCounts.values()].filter((count) => count > 1).length,
-      jobsThisMonth: allJobs.filter((job) => job.date?.startsWith(currentMonth)).length,
-      residential: allJobs.filter((job) => job.propertyType.toLowerCase() === 'residential').length,
-      business: allJobs.filter((job) => job.propertyType.toLowerCase() === 'business').length,
+      jobsThisMonth: jobs.items.filter((job) => job.job_date?.startsWith(currentMonth)).length,
+      residential: jobs.items.filter((job) => (job.property_type ?? '').toLowerCase() === 'residential').length,
+      office: jobs.items.filter((job) => (job.property_type ?? '').toLowerCase() === 'office').length,
+      commercial: jobs.items.filter((job) => (job.property_type ?? '').toLowerCase() === 'commercial').length,
     }
-  }, [allJobs, clients.items, expenses.items, salaryPayments.items, sheets.clients])
+  }, [clients.items, expenses.items, jobs.items, salaryPayments.items])
 
   const activity = useMemo<Activity[]>(() => {
     const staffNames = new Map(staff.items.map((member) => [member.id, member.full_name]))
-    const jobActivity: Activity[] = allJobs.map((job) => ({
+    const jobActivity: Activity[] = jobs.items.map((job) => ({
       id: job.id,
-      title: job.clientName,
-      subtitle: `${job.serviceName} - ${job.status}`,
-      amount: job.amount,
-      date: job.date,
+      title: job.client_name,
+      subtitle: `${job.service_name} - ${job.status}`,
+      amount: Number(job.amount),
+      date: job.job_date,
       type: 'income',
     }))
     const expenseActivity: Activity[] = expenses.items.map((item) => ({
@@ -192,7 +152,7 @@ export function DashboardPage() {
     return [...jobActivity, ...expenseActivity, ...payrollActivity]
       .sort((a, b) => b.date.localeCompare(a.date))
       .slice(0, 6)
-  }, [allJobs, expenses.items, salaryPayments.items, staff.items])
+  }, [expenses.items, jobs.items, salaryPayments.items, staff.items])
 
   const months = useMemo(() => {
     const result: string[] = []
@@ -210,10 +170,10 @@ export function DashboardPage() {
     return months.map((month) => {
       const [year, monthNumber] = month.split('-').map(Number)
       const label = monthLabel.format(new Date(year, monthNumber - 1, 1))
-      const monthJobs = allJobs.filter((job) => job.date?.startsWith(month))
+      const monthJobs = jobs.items.filter((job) => job.job_date?.startsWith(month))
       const income = monthJobs
         .filter((job) => job.status === 'paid' || job.status === 'completed')
-        .reduce((total, job) => total + job.amount, 0)
+        .reduce((total, job) => total + Number(job.amount), 0)
       const cost =
         expenses.items
           .filter((item) => item.expense_date?.startsWith(month))
@@ -223,61 +183,73 @@ export function DashboardPage() {
           .reduce((total, item) => total + Number(item.amount), 0)
       return { month, label, income, cost, count: monthJobs.length }
     })
-  }, [allJobs, expenses.items, months, salaryPayments.items])
+  }, [expenses.items, jobs.items, months, salaryPayments.items])
 
   const statusData = useMemo(
     () =>
       (['pending', 'completed', 'rejected', 'paid'] as JobStatus[]).map((status) => ({
         name: status,
-        value: allJobs.filter((job) => job.status === status).length,
+        value: jobs.items.filter((job) => job.status === status).length,
         color: statusColors[status],
       })),
-    [allJobs],
+    [jobs.items],
   )
 
   const topServices = useMemo(() => {
     const totals = new Map<string, number>()
-    allJobs
+    jobs.items
       .filter((job) => job.status === 'paid' || job.status === 'completed')
       .forEach((job) => {
-        totals.set(job.serviceName, (totals.get(job.serviceName) ?? 0) + job.amount)
+        totals.set(job.service_name, (totals.get(job.service_name) ?? 0) + Number(job.amount))
       })
     return [...totals.entries()]
       .map(([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value)
       .slice(0, 5)
-  }, [allJobs])
+  }, [jobs.items])
 
   const customerSpark = useMemo(
     () =>
       chart.map((point) => {
         const names = new Set(
-          allJobs
-            .filter((job) => job.date?.slice(0, 7) <= point.month)
-            .map((job) => key(job.clientName))
+          jobs.items
+            .filter((job) => job.job_date?.slice(0, 7) <= point.month)
+            .map((job) => key(job.client_name))
             .filter(Boolean),
         )
         return names.size
       }),
-    [allJobs, chart],
+    [chart, jobs.items],
   )
 
+  const latestSync = syncRuns.items[0]
+
+  const exportDashboard = () => {
+    downloadCsv(csvFilename('essence-dashboard-summary'), [
+      ['Metric', 'Value'],
+      ['Revenue received', summary.revenue],
+      ['Operating expenses', summary.operatingExpenses],
+      ['Salary payments', summary.payroll],
+      ['Total expenses', summary.totalExpenses],
+      ['Net profit', summary.netProfit],
+      ['Outstanding pending amount', summary.outstanding],
+      ['Total customers', summary.totalCustomers],
+      ['Recurring customers', summary.recurring],
+      ['Jobs this month', summary.jobsThisMonth],
+      ['Residential jobs', summary.residential],
+      ['Office jobs', summary.office],
+      ['Commercial jobs', summary.commercial],
+    ])
+  }
+
   const loading =
-    jobs.loading ||
-    expenses.loading ||
-    clients.loading ||
-    staff.loading ||
-    salaryPayments.loading
+    jobs.loading || expenses.loading || clients.loading || staff.loading || salaryPayments.loading
 
   if (loading) return <Loader label="Building your dashboard" />
 
-  const errors = [
-    jobs.error,
-    expenses.error,
-    clients.error,
-    staff.error,
-    salaryPayments.error,
-  ].filter((value): value is string => Boolean(value))
+  const errors = [jobs.error, expenses.error, clients.error, staff.error, salaryPayments.error].filter(
+    (value): value is string => Boolean(value),
+  )
 
   return (
     <div className="page-stack">
@@ -288,61 +260,28 @@ export function DashboardPage() {
         </div>
       ))}
 
+      <div className="dashboard-actions">
+        <div>
+          <p className="eyebrow">Essence Cleaning Services</p>
+          <h2 className="dashboard-title">Business performance</h2>
+        </div>
+        <button className="button button-secondary" type="button" onClick={exportDashboard}>
+          <Sparkles size={16} /> Export summary CSV
+        </button>
+      </div>
+
       <div className="stat-grid stat-grid-six">
-        <StatCard
-          label="Revenue received"
-          value={money(summary.revenue)}
-          hint="Paid and completed jobs"
-          icon={<TrendingUp size={20} />}
-          tone="teal"
-          spark={chart.map((point) => point.income)}
-        />
-        <StatCard
-          label="Total expenses"
-          value={money(summary.totalExpenses)}
-          hint={`${money(summary.operatingExpenses)} running + ${money(summary.payroll)} salaries`}
-          icon={<TrendingDown size={20} />}
-          tone="rose"
-          spark={chart.map((point) => point.cost)}
-        />
-        <StatCard
-          label="Net profit"
-          value={money(summary.netProfit)}
-          hint={summary.netProfit >= 0 ? 'Healthy margin' : 'Costs exceed revenue'}
-          icon={<Wallet size={20} />}
-          tone="blue"
-          spark={chart.map((point) => point.income - point.cost)}
-        />
-        <StatCard
-          label="Total customers"
-          value={String(summary.totalCustomers)}
-          hint="Form, manual and job records"
-          icon={<Users size={20} />}
-          tone="purple"
-          spark={customerSpark}
-        />
-        <StatCard
-          label="Recurring customers"
-          value={String(summary.recurring)}
-          hint="More than one recorded job"
-          icon={<Repeat2 size={20} />}
-          tone="amber"
-          spark={chart.map((point) => point.count)}
-        />
-        <StatCard
-          label="Jobs this month"
-          value={String(summary.jobsThisMonth)}
-          hint={`${money(summary.outstanding)} still pending`}
-          icon={<Briefcase size={20} />}
-          tone="teal"
-          spark={chart.map((point) => point.count)}
-        />
+        <StatCard label="Revenue received" value={money(summary.revenue)} hint="Paid and completed jobs" icon={<TrendingUp size={20} />} tone="teal" spark={chart.map((point) => point.income)} />
+        <StatCard label="Total expenses" value={money(summary.totalExpenses)} hint={`${money(summary.operatingExpenses)} running + ${money(summary.payroll)} salaries`} icon={<TrendingDown size={20} />} tone="rose" spark={chart.map((point) => point.cost)} />
+        <StatCard label="Net profit" value={money(summary.netProfit)} hint={summary.netProfit >= 0 ? 'Healthy margin' : 'Costs exceed revenue'} icon={<Wallet size={20} />} tone="blue" spark={chart.map((point) => point.income - point.cost)} />
+        <StatCard label="Total customers" value={String(summary.totalCustomers)} hint="Manual and synced records" icon={<Users size={20} />} tone="purple" spark={customerSpark} />
+        <StatCard label="Recurring customers" value={String(summary.recurring)} hint="More than one recorded job" icon={<Repeat2 size={20} />} tone="amber" spark={chart.map((point) => point.count)} />
+        <StatCard label="Jobs this month" value={String(summary.jobsThisMonth)} hint={`${money(summary.outstanding)} still pending`} icon={<Briefcase size={20} />} tone="teal" spark={chart.map((point) => point.count)} />
       </div>
 
       <section className="dashboard-hero">
         <div className="hero-glow hero-glow-one" />
         <div className="hero-glow hero-glow-two" />
-
         <div className="hero-chart">
           <div className="card-header hero-card-header">
             <div>
@@ -370,33 +309,10 @@ export function DashboardPage() {
                 </defs>
                 <CartesianGrid strokeDasharray="3 6" vertical={false} stroke="#e2eeeb" />
                 <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: '#6b817d', fontSize: 11 }} />
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: '#6b817d', fontSize: 11 }}
-                  tickFormatter={(value: number | string) => compactMoney(Number(value))}
-                />
-                <Tooltip
-                  formatter={(value) => money(Number(value))}
-                  contentStyle={tooltipStyle}
-                  labelStyle={{ color: '#17332f', fontWeight: 700 }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="income"
-                  stroke="#0d9488"
-                  strokeWidth={3}
-                  fill="url(#incomeGradient)"
-                  activeDot={{ r: 5, strokeWidth: 2, stroke: '#ffffff' }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="cost"
-                  stroke="#e11d48"
-                  strokeWidth={3}
-                  fill="url(#costGradient)"
-                  activeDot={{ r: 5, strokeWidth: 2, stroke: '#ffffff' }}
-                />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#6b817d', fontSize: 11 }} tickFormatter={(value: number | string) => compactMoney(Number(value))} />
+                <Tooltip formatter={(value) => money(Number(value))} contentStyle={tooltipStyle} labelStyle={{ color: '#17332f', fontWeight: 700 }} />
+                <Area type="monotone" dataKey="income" stroke="#0d9488" strokeWidth={3} fill="url(#incomeGradient)" activeDot={{ r: 5, strokeWidth: 2, stroke: '#ffffff' }} />
+                <Area type="monotone" dataKey="cost" stroke="#e11d48" strokeWidth={3} fill="url(#costGradient)" activeDot={{ r: 5, strokeWidth: 2, stroke: '#ffffff' }} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -412,24 +328,14 @@ export function DashboardPage() {
           <div className="donut-wrap">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie
-                  data={statusData}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={58}
-                  outerRadius={88}
-                  paddingAngle={5}
-                  cornerRadius={7}
-                >
+                <Pie data={statusData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={58} outerRadius={88} paddingAngle={5} cornerRadius={7}>
                   {statusData.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
                 </Pie>
                 <Tooltip contentStyle={tooltipStyle} />
               </PieChart>
             </ResponsiveContainer>
             <div className="donut-center">
-              <strong>{allJobs.length}</strong>
+              <strong>{jobs.items.length}</strong>
               <span>total jobs</span>
             </div>
           </div>
@@ -449,7 +355,7 @@ export function DashboardPage() {
           <div className="card-header">
             <div>
               <h3>Top earning services</h3>
-              <p>Revenue by cleaning type</p>
+              <p>Revenue by service</p>
             </div>
           </div>
           {topServices.length === 0 ? (
@@ -465,25 +371,9 @@ export function DashboardPage() {
                     </linearGradient>
                   </defs>
                   <CartesianGrid horizontal={false} stroke="#edf2f1" />
-                  <XAxis
-                    type="number"
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: '#6b817d', fontSize: 10 }}
-                    tickFormatter={(value: number | string) => compactMoney(Number(value))}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    width={122}
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: '#34544f', fontSize: 11 }}
-                  />
-                  <Tooltip
-                    formatter={(value) => money(Number(value))}
-                    contentStyle={tooltipStyle}
-                  />
+                  <XAxis type="number" axisLine={false} tickLine={false} tick={{ fill: '#6b817d', fontSize: 10 }} tickFormatter={(value: number | string) => compactMoney(Number(value))} />
+                  <YAxis type="category" dataKey="name" width={122} axisLine={false} tickLine={false} tick={{ fill: '#34544f', fontSize: 11 }} />
+                  <Tooltip formatter={(value) => money(Number(value))} contentStyle={tooltipStyle} />
                   <Bar dataKey="value" fill="url(#serviceGradient)" radius={[0, 8, 8, 0]} barSize={18} />
                 </BarChart>
               </ResponsiveContainer>
@@ -505,13 +395,7 @@ export function DashboardPage() {
               {activity.map((item) => (
                 <div className="activity-row" key={`${item.type}-${item.id}`}>
                   <div className={`activity-icon activity-${item.type}`}>
-                    {item.type === 'income' ? (
-                      <ArrowUpRight size={17} />
-                    ) : item.type === 'payroll' ? (
-                      <ClipboardCheck size={17} />
-                    ) : (
-                      <ArrowDownRight size={17} />
-                    )}
+                    {item.type === 'income' ? <ArrowUpRight size={17} /> : item.type === 'payroll' ? <ClipboardCheck size={17} /> : <ArrowDownRight size={17} />}
                   </div>
                   <div className="activity-info">
                     <strong>{item.title || 'Untitled'}</strong>
@@ -535,44 +419,27 @@ export function DashboardPage() {
         <section className="card sheet-card">
           <div className="card-header">
             <div>
-              <h3>Google Form responses</h3>
-              <p>Latest submissions from your spreadsheet</p>
+              <h3>Automatic sheet sync</h3>
+              <p>Checks the Google Form sheet every day at 6:00 PM (Africa/Lagos)</p>
             </div>
-            <button className="button button-ghost button-sm" type="button" onClick={() => void sheets.refresh()}>
-              <RefreshCw size={15} className={sheets.loading ? 'spin' : ''} />
-              Refresh
-            </button>
+            <Link to="/settings" className="button button-ghost button-sm">Setup</Link>
           </div>
-
-          {sheets.errors.responses && (
-            <div className="alert alert-warning">{sheets.errors.responses}</div>
-          )}
-
-          {sheets.responses.length === 0 ? (
-            <div className="mini-empty">No form responses loaded yet.</div>
+          <div className="sheet-summary">
+            <div><span className="sheet-number">{latestSync?.rows_seen ?? 0}</span><span>Rows seen</span></div>
+            <div><span className="sheet-number">{latestSync?.rows_upserted ?? 0}</span><span>Rows upserted</span></div>
+            <div><span className="sheet-number">{latestSync ? dateLabel(latestSync.ran_at) : '—'}</span><span>Last sync</span></div>
+          </div>
+          {latestSync ? (
+            <div className={`alert ${latestSync.status === 'success' ? 'alert-success' : 'alert-warning'}`}>
+              <CalendarClock size={17} />
+              {latestSync.message || `Sync ${latestSync.status}`}
+            </div>
           ) : (
-            <div className="response-list">
-              {sheets.responses.slice(0, 4).map((response) => (
-                <div className="response-row" key={response.rowId}>
-                  <div className="activity-icon activity-income"><Sparkles size={16} /></div>
-                  <div className="activity-info">
-                    <strong>{response.name || 'Form respondent'}</strong>
-                    <span>
-                      {response.serviceName}
-                      {response.propertyType ? ` - ${response.propertyType}` : ''}
-                    </span>
-                  </div>
-                  <span className={`status-badge status-${response.status}`}>{response.status}</span>
-                  <strong className="response-amount">{money(response.amount)}</strong>
-                </div>
-              ))}
+            <div className="alert alert-warning">
+              <CalendarClock size={17} />
+              No automatic sync has run yet. Configure GitHub Actions secrets to enable the 6:00 PM update.
             </div>
           )}
-
-          <div className="response-footer">
-            <span>{sheets.headers.length} columns detected in your sheet</span>
-            <Link to="/jobs" className="text-link">Manage requests</Link>
-          </div>
         </section>
 
         <section className="card">
@@ -587,19 +454,12 @@ export function DashboardPage() {
             <div><span>Completed jobs</span><strong>{statusData[1].value}</strong></div>
             <div><span>Rejected jobs</span><strong>{statusData[2].value}</strong></div>
             <div><span>Paid jobs</span><strong>{statusData[3].value}</strong></div>
-            <div><span>Residential</span><strong>{summary.residential}</strong></div>
-            <div><span>Business</span><strong>{summary.business}</strong></div>
+            <div><span>Residential jobs</span><strong>{summary.residential}</strong></div>
+            <div><span>Office jobs</span><strong>{summary.office}</strong></div>
           </div>
           <div className="quick-actions">
-            <Link to="/jobs" className="button button-primary button-sm">
-              <Briefcase size={15} /> Record a job
-            </Link>
-            <Link to="/expenses" className="button button-secondary button-sm">
-              <Sparkles size={15} /> Add an expense
-            </Link>
-            <Link to="/settings" className="button button-ghost button-sm">
-              Sheet setup
-            </Link>
+            <Link to="/jobs" className="button button-primary button-sm"><Briefcase size={15} /> Record a job</Link>
+            <Link to="/expenses" className="button button-secondary button-sm"><Sparkles size={15} /> Add an expense</Link>
           </div>
         </section>
       </div>

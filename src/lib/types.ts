@@ -42,6 +42,7 @@ export interface Job {
   cleaning_type: string | null
   property_type: string | null
   notes: string | null
+  google_row_id: string | null
   created_at: string
 }
 

@@ -21,8 +21,6 @@ export const adminEmail = (
   import.meta.env.VITE_ADMIN_EMAIL?.trim() || 'udehjudith714@gmail.com'
 ).toLowerCase()
 
-export const adminPassword = import.meta.env.VITE_ADMIN_PASSWORD?.trim() ?? ''
-
 export const businessName =
   import.meta.env.VITE_BUSINESS_NAME?.trim() || 'ESSENCE CLEANING SERVICES'
 

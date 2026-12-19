@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { BadgeCheck, Pencil, Plus, Trash2, UserCog, Wallet } from 'lucide-react'
+import { BadgeCheck, Download, Pencil, Plus, Trash2, UserCog, Wallet } from 'lucide-react'
 import { useCollection } from '../lib/useCollection'
 import { supabase } from '../lib/supabase'
 import { dateLabel, money, todayInput } from '../lib/format'
+import { csvFilename, downloadCsv } from '../lib/csv'
 import { PageHeader } from '../components/PageHeader'
 import { Modal } from '../components/Modal'
 import { EmptyState } from '../components/EmptyState'
@@ -214,6 +215,22 @@ export function StaffPage() {
         description="Manage team details, pay frequency and every salary payment."
         action={
           <div className="button-group">
+            <button className="button button-secondary" type="button" onClick={() => {
+              downloadCsv(csvFilename('essence-staff'), [
+                ['Name','Role','Phone','Email','Employment Type','Salary Amount','Pay Frequency','Start Date','Active'],
+                ...staff.items.map((m) => [m.full_name, m.role ?? '', m.phone ?? '', m.email ?? '', m.employment_type ?? '', Number(m.salary_amount), m.pay_frequency, m.start_date, m.active ? 'Yes' : 'No'])
+              ])
+            }}>
+              <Download size={16} /> Export staff CSV
+            </button>
+            <button className="button button-secondary" type="button" onClick={() => {
+              downloadCsv(csvFilename('essence-salary-payments'), [
+                ['Payment Date','Staff','Amount','Period','Notes'],
+                ...payments.items.map((p) => [p.payment_date, staffNames.get(p.staff_id) ?? 'Staff member', Number(p.amount), p.period_label ?? '', p.notes ?? ''])
+              ])
+            }}>
+              <Download size={16} /> Export payments CSV
+            </button>
             <button className="button button-secondary" type="button" onClick={() => openAddPayment()}>
               <Wallet size={16} /> Pay salary
             </button>
