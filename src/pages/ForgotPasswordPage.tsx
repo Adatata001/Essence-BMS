@@ -64,7 +64,7 @@ export function ForgotPasswordPage() {
             </button>
           </form>
 
-          <Link to="/login" className="back-link">
+          <Link to="/" className="back-link">
             <ArrowLeft size={16} />
             Back to sign in
           </Link>

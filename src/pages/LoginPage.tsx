@@ -118,13 +118,6 @@ export function LoginPage() {
             Track recurring customers, field staff payments, transport costs and real profit
             from one calm dashboard.
           </p>
-          <p className="auth-photo-credit">
-            Photo by{' '}
-            <a href="https://www.pexels.com/photo/a-person-cleaning-the-wooden-table-6195125/" target="_blank" rel="noreferrer">
-              Tima Miroshnichenko
-            </a>{' '}
-            on Pexels
-          </p>
         </div>
       </div>
     </div>
