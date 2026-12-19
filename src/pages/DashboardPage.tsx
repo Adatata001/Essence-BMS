@@ -299,19 +299,19 @@ export function DashboardPage() {
               <AreaChart data={chart} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                 <defs>
                   <linearGradient id="incomeGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#5eead4" stopOpacity={0.7} />
-                    <stop offset="95%" stopColor="#0f766e" stopOpacity={0.03} />
+                    <stop offset="5%" stopColor="#93c5fd" stopOpacity={0.7} />
+                    <stop offset="95%" stopColor="#1a5fb4" stopOpacity={0.03} />
                   </linearGradient>
                   <linearGradient id="costGradient" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#fb7185" stopOpacity={0.55} />
                     <stop offset="95%" stopColor="#e11d48" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 6" vertical={false} stroke="#e2eeeb" />
-                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: '#6b817d', fontSize: 11 }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#6b817d', fontSize: 11 }} tickFormatter={(value: number | string) => compactMoney(Number(value))} />
-                <Tooltip formatter={(value) => money(Number(value))} contentStyle={tooltipStyle} labelStyle={{ color: '#17332f', fontWeight: 700 }} />
-                <Area type="monotone" dataKey="income" stroke="#0d9488" strokeWidth={3} fill="url(#incomeGradient)" activeDot={{ r: 5, strokeWidth: 2, stroke: '#ffffff' }} />
+                <CartesianGrid strokeDasharray="3 6" vertical={false} stroke="#dbe7f3" />
+                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: '#66788a', fontSize: 11 }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#66788a', fontSize: 11 }} tickFormatter={(value: number | string) => compactMoney(Number(value))} />
+                <Tooltip formatter={(value) => money(Number(value))} contentStyle={tooltipStyle} labelStyle={{ color: '#102033', fontWeight: 700 }} />
+                <Area type="monotone" dataKey="income" stroke="#3b8eea" strokeWidth={3} fill="url(#incomeGradient)" activeDot={{ r: 5, strokeWidth: 2, stroke: '#ffffff' }} />
                 <Area type="monotone" dataKey="cost" stroke="#e11d48" strokeWidth={3} fill="url(#costGradient)" activeDot={{ r: 5, strokeWidth: 2, stroke: '#ffffff' }} />
               </AreaChart>
             </ResponsiveContainer>
@@ -366,13 +366,13 @@ export function DashboardPage() {
                 <BarChart data={topServices} layout="vertical" margin={{ top: 0, right: 14, left: 6, bottom: 0 }}>
                   <defs>
                     <linearGradient id="serviceGradient" x1="0" y1="0" x2="1" y2="0">
-                      <stop offset="0%" stopColor="#0f766e" />
-                      <stop offset="100%" stopColor="#5eead4" />
+                      <stop offset="0%" stopColor="#1a5fb4" />
+                      <stop offset="100%" stopColor="#93c5fd" />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid horizontal={false} stroke="#edf2f1" />
-                  <XAxis type="number" axisLine={false} tickLine={false} tick={{ fill: '#6b817d', fontSize: 10 }} tickFormatter={(value: number | string) => compactMoney(Number(value))} />
-                  <YAxis type="category" dataKey="name" width={122} axisLine={false} tickLine={false} tick={{ fill: '#34544f', fontSize: 11 }} />
+                  <CartesianGrid horizontal={false} stroke="#eaf0f6" />
+                  <XAxis type="number" axisLine={false} tickLine={false} tick={{ fill: '#66788a', fontSize: 10 }} tickFormatter={(value: number | string) => compactMoney(Number(value))} />
+                  <YAxis type="category" dataKey="name" width={122} axisLine={false} tickLine={false} tick={{ fill: '#2a415c', fontSize: 11 }} />
                   <Tooltip formatter={(value) => money(Number(value))} contentStyle={tooltipStyle} />
                   <Bar dataKey="value" fill="url(#serviceGradient)" radius={[0, 8, 8, 0]} barSize={18} />
                 </BarChart>
