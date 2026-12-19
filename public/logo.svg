@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Essence Cleaning Services">
+  <rect width="64" height="64" rx="16" fill="#0f766e"/>
+  <path d="M20 17h24v7H27v7h15v7H27v12h-7V17Z" fill="#f8fafc"/>
+  <path d="M47 12l1.8 5.2L54 19l-5.2 1.8L47 26l-1.8-5.2L40 19l5.2-1.8L47 12Z" fill="#5eead4"/>
+  <path d="M16 43l1.2 3.4L20.5 48l-3.3 1.4L16 53l-1.2-3.6L11.5 48l3.3-1.6L16 43Z" fill="#99f6e4"/>
+</svg>
