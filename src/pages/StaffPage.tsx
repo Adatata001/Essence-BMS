@@ -215,7 +215,7 @@ export function StaffPage() {
         description="Manage team details, pay frequency and every salary payment."
         action={
           <div className="button-group">
-            <button className="button button-secondary" type="button" onClick={() => {
+            <button className="button button-export" type="button" onClick={() => {
               downloadCsv(csvFilename('essence-staff'), [
                 ['Name','Role','Phone','Email','Employment Type','Salary Amount','Pay Frequency','Start Date','Active'],
                 ...staff.items.map((m) => [m.full_name, m.role ?? '', m.phone ?? '', m.email ?? '', m.employment_type ?? '', Number(m.salary_amount), m.pay_frequency, m.start_date, m.active ? 'Yes' : 'No'])
@@ -223,7 +223,7 @@ export function StaffPage() {
             }}>
               <Download size={16} /> Export staff CSV
             </button>
-            <button className="button button-secondary" type="button" onClick={() => {
+            <button className="button button-export" type="button" onClick={() => {
               downloadCsv(csvFilename('essence-salary-payments'), [
                 ['Payment Date','Staff','Amount','Period','Notes'],
                 ...payments.items.map((p) => [p.payment_date, staffNames.get(p.staff_id) ?? 'Staff member', Number(p.amount), p.period_label ?? '', p.notes ?? ''])

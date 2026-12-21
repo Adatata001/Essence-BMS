@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase'
 import { initials } from '../lib/format'
 import { csvFilename, downloadCsv } from '../lib/csv'
 import { CLEANING_OPTIONS, PROPERTY_OPTIONS, normalizePropertyType, propertyLabel } from '../lib/cleaning'
+import { normalizeResidentialSize, RESIDENTIAL_SIZES } from '../lib/pricing'
 import { PageHeader } from '../components/PageHeader'
 import { Modal } from '../components/Modal'
 import { EmptyState } from '../components/EmptyState'
@@ -21,6 +22,7 @@ interface ClientRow {
   address: string
   cleaningType: string
   propertyType: string
+  propertySize: string
   notes: string
   source: RecordSource
 }
@@ -32,6 +34,7 @@ interface ClientForm {
   address: string
   cleaningType: string
   propertyType: '' | PropertyType
+  propertySize: string
   notes: string
 }
 
@@ -42,6 +45,7 @@ const emptyForm: ClientForm = {
   address: '',
   cleaningType: 'Standard Cleaning',
   propertyType: 'residential',
+  propertySize: '',
   notes: '',
 }
 
@@ -64,6 +68,7 @@ export function ClientsPage() {
         address: client.address ?? '',
         cleaningType: client.cleaning_type ?? '',
         propertyType: client.property_type ?? '',
+        propertySize: client.property_size ?? '',
         notes: client.notes ?? '',
         source: client.source,
       })),
@@ -74,7 +79,7 @@ export function ClientsPage() {
     const search = query.trim().toLowerCase()
     if (!search) return rows
     return rows.filter((client) =>
-      [client.full_name, client.phone, client.email, client.address, client.cleaningType, propertyLabel(client.propertyType)]
+      [client.full_name, client.phone, client.email, client.address, client.cleaningType, propertyLabel(client.propertyType), client.propertySize]
         .join(' ')
         .toLowerCase()
         .includes(search),
@@ -96,6 +101,7 @@ export function ClientsPage() {
       address: client.address,
       cleaningType: client.cleaningType || 'Standard Cleaning',
       propertyType: normalizePropertyType(client.propertyType),
+      propertySize: normalizeResidentialSize(client.propertySize),
       notes: client.notes,
     })
     setEditingId(client.id)
@@ -115,6 +121,7 @@ export function ClientsPage() {
       address: form.address.trim() || null,
       cleaning_type: form.cleaningType || null,
       property_type: form.propertyType || null,
+      property_size: form.propertyType === 'residential' ? form.propertySize || null : null,
       notes: form.notes.trim() || null,
     }
 
@@ -144,7 +151,7 @@ export function ClientsPage() {
 
   const exportCsv = () => {
     downloadCsv(csvFilename('essence-clients'), [
-      ['Name', 'Phone', 'Email', 'Address', 'Cleaning Type', 'Property Type', 'Notes', 'Source'],
+      ['Name', 'Phone', 'Email', 'Address', 'Cleaning Type', 'Property Type', 'Property Size', 'Notes', 'Source'],
       ...filtered.map((client) => [
         client.full_name,
         client.phone,
@@ -152,6 +159,7 @@ export function ClientsPage() {
         client.address,
         client.cleaningType,
         propertyLabel(client.propertyType),
+        client.propertySize,
         client.notes,
         client.source,
       ]),
@@ -165,7 +173,7 @@ export function ClientsPage() {
         description="Synced sheet records and manual clients in one list."
         action={
           <>
-            <button className="button button-secondary" type="button" onClick={exportCsv}>
+            <button className="button button-export" type="button" onClick={exportCsv}>
               <Download size={16} /> Export CSV
             </button>
             <button className="button button-primary" type="button" onClick={openAdd}>
@@ -197,7 +205,7 @@ export function ClientsPage() {
           <EmptyState
             icon={<Users size={24} />}
             title="No clients found"
-            description="The 6:00 PM sync will add sheet records here, or you can add one manually."
+            description="Check and sync form responses from Settings, or add a client manually."
             action={
               <button className="button button-primary button-sm" type="button" onClick={openAdd}>
                 <Plus size={15} /> Add client
@@ -212,7 +220,7 @@ export function ClientsPage() {
                   <th>Client</th>
                   <th>Contact</th>
                   <th>Address</th>
-                  <th>Cleaning</th>
+                  <th>Cleaning / property</th>
                   <th>Source</th>
                   <th className="table-actions-head">Actions</th>
                 </tr>
@@ -250,6 +258,7 @@ export function ClientsPage() {
                           </span>
                         )}
                       </div>
+                      {client.propertySize && <span className="property-size-label">{client.propertySize}</span>}
                     </td>
                     <td><SourceBadge source={client.source} /></td>
                     <td>
@@ -304,7 +313,7 @@ export function ClientsPage() {
               <span>Property type</span>
               <select
                 value={form.propertyType}
-                onChange={(event) => setForm({ ...form, propertyType: event.target.value as '' | PropertyType })}
+                onChange={(event) => setForm({ ...form, propertyType: event.target.value as '' | PropertyType, propertySize: '' })}
                 required
               >
                 <option value="">Select one</option>
@@ -313,6 +322,15 @@ export function ClientsPage() {
                 ))}
               </select>
             </label>
+            {form.propertyType === 'residential' && (
+              <label className="field">
+                <span>Residential size</span>
+                <select value={form.propertySize} onChange={(event) => setForm({ ...form, propertySize: event.target.value })}>
+                  <option value="">Select property size</option>
+                  {RESIDENTIAL_SIZES.map((size) => <option value={size} key={size}>{size}</option>)}
+                </select>
+              </label>
+            )}
             <label className="field field-full">
               <span>Notes</span>
               <input value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} placeholder="Optional details" />

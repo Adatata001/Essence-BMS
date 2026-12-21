@@ -118,7 +118,7 @@ export function ExpensesPage() {
         description="Track transport, supplies and every other running cost."
         action={
           <>
-            <button className="button button-secondary" type="button" onClick={exportCsv}>
+            <button className="button button-export" type="button" onClick={exportCsv}>
               <Download size={16} /> Export CSV
             </button>
             <button className="button button-primary" type="button" onClick={openAdd}>

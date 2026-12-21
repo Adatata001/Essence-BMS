@@ -128,7 +128,6 @@ export function AppLayout() {
             </div>
             <div className="admin-chip">
               <span className="avatar">{initials(user?.email ?? 'AD')}</span>
-              <span className="admin-email">{user?.email}</span>
             </div>
             <button className="button button-ghost button-sm" type="button" onClick={() => void logout()}>
               <LogOut size={16} />

@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase'
 import { money } from '../lib/format'
 import { csvFilename, downloadCsv } from '../lib/csv'
 import { CLEANING_OPTIONS, PROPERTY_OPTIONS, normalizePropertyType, propertyLabel } from '../lib/cleaning'
+import { fixedResidentialPrice, normalizeResidentialSize, RESIDENTIAL_SIZES } from '../lib/pricing'
 import { PageHeader } from '../components/PageHeader'
 import { Modal } from '../components/Modal'
 import { EmptyState } from '../components/EmptyState'
@@ -20,6 +21,7 @@ interface ServiceForm {
   duration: string
   cleaningType: string
   propertyType: '' | PropertyType
+  propertySize: string
 }
 
 const emptyForm: ServiceForm = {
@@ -29,6 +31,7 @@ const emptyForm: ServiceForm = {
   duration: '',
   cleaningType: 'Standard Cleaning',
   propertyType: 'residential',
+  propertySize: '',
 }
 
 export function ServicesPage() {
@@ -65,6 +68,7 @@ export function ServicesPage() {
       duration: service.duration ?? '',
       cleaningType: service.cleaning_type || 'Standard Cleaning',
       propertyType: normalizePropertyType(service.property_type ?? ''),
+      propertySize: normalizeResidentialSize(service.property_size),
     })
     setEditingId(service.id)
     setActionError('')
@@ -75,13 +79,15 @@ export function ServicesPage() {
     event.preventDefault()
     setSaving(true)
     setActionError('')
+    const fixedPrice = fixedResidentialPrice(form.cleaningType, form.propertyType, form.propertySize)
     const payload = {
       name: form.name.trim(),
       description: form.description.trim() || null,
-      price: Number(form.price) || 0,
+      price: fixedPrice ?? (Number(form.price) || 0),
       duration: form.duration.trim() || null,
       cleaning_type: form.cleaningType || null,
       property_type: form.propertyType || null,
+      property_size: form.propertyType === 'residential' ? form.propertySize || null : null,
     }
     const result = editingId
       ? await supabase.from('services').update(payload).eq('id', editingId)
@@ -104,11 +110,12 @@ export function ServicesPage() {
 
   const exportCsv = () => {
     downloadCsv(csvFilename('essence-services'), [
-      ['Service', 'Cleaning Type', 'Property Type', 'Price', 'Duration', 'Description', 'Source'],
+      ['Service', 'Cleaning Type', 'Property Type', 'Property Size', 'Price', 'Duration', 'Description', 'Source'],
       ...filtered.map((service) => [
         service.name,
         service.cleaning_type ?? '',
         propertyLabel(service.property_type),
+        service.property_size ?? '',
         Number(service.price),
         service.duration ?? '',
         service.description ?? '',
@@ -124,7 +131,7 @@ export function ServicesPage() {
         description="Cleaning packages for residential and office spaces."
         action={
           <>
-            <button className="button button-secondary" type="button" onClick={exportCsv}>
+            <button className="button button-export" type="button" onClick={exportCsv}>
               <Download size={16} /> Export CSV
             </button>
             <button className="button button-primary" type="button" onClick={openAdd}>
@@ -151,7 +158,7 @@ export function ServicesPage() {
           <EmptyState
             icon={<Sparkles size={24} />}
             title="No services found"
-            description="Add a service or wait for the 6:00 PM sheet sync."
+            description="Add a service or sync new form responses from Settings."
             action={<button className="button button-primary button-sm" type="button" onClick={openAdd}><Plus size={15} /> Add service</button>}
           />
         ) : (
@@ -171,6 +178,7 @@ export function ServicesPage() {
                       {propertyLabel(service.property_type ?? '')}
                     </span>
                   )}
+                  {service.property_size && <span className="category-badge">{service.property_size}</span>}
                 </div>
                 <div className="service-meta">
                   <strong>{money(service.price)}</strong>
@@ -193,7 +201,7 @@ export function ServicesPage() {
       {modalOpen && (
         <Modal
           title={editingId ? 'Edit service' : 'Add service'}
-          description="Residential and office services can each be Standard, Deep, or Move-in / Move-out."
+          description="Residential prices follow your fixed list. Office prices are custom quotations."
           onClose={() => setModalOpen(false)}
           wide
         >
@@ -204,7 +212,7 @@ export function ServicesPage() {
             </label>
             <label className="field">
               <span>Price</span>
-              <input type="number" min="0" step="0.01" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} required />
+              <input type="number" min="0" step="0.01" value={fixedResidentialPrice(form.cleaningType, form.propertyType, form.propertySize) ?? form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} readOnly={form.propertyType === 'residential'} required />
             </label>
             <label className="field">
               <span>Duration</span>
@@ -212,17 +220,33 @@ export function ServicesPage() {
             </label>
             <label className="field">
               <span>Cleaning type</span>
-              <select value={form.cleaningType} onChange={(event) => setForm({ ...form, cleaningType: event.target.value })}>
+              <select value={form.cleaningType} onChange={(event) => setForm({ ...form, cleaningType: event.target.value, price: String(fixedResidentialPrice(event.target.value, form.propertyType, form.propertySize) ?? form.price) })}>
                 {CLEANING_OPTIONS.map((option) => <option value={option} key={option}>{option}</option>)}
               </select>
             </label>
             <label className="field">
               <span>Property type</span>
-              <select value={form.propertyType} onChange={(event) => setForm({ ...form, propertyType: event.target.value as '' | PropertyType })} required>
+              <select value={form.propertyType} onChange={(event) => {
+                const propertyType = event.target.value as '' | PropertyType
+                setForm({ ...form, propertyType, propertySize: propertyType === 'residential' ? form.propertySize : '', price: propertyType === 'residential' ? String(fixedResidentialPrice(form.cleaningType, propertyType, form.propertySize) ?? '') : '' })
+              }} required>
                 <option value="">Select one</option>
                 {PROPERTY_OPTIONS.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
               </select>
             </label>
+            {form.propertyType === 'residential' && (
+              <label className="field">
+                <span>Property size</span>
+                <select value={form.propertySize} onChange={(event) => {
+                  const propertySize = event.target.value
+                  const price = fixedResidentialPrice(form.cleaningType, form.propertyType, propertySize)
+                  setForm({ ...form, propertySize, price: price === null ? '' : String(price) })
+                }} required>
+                  <option value="">Select property size</option>
+                  {RESIDENTIAL_SIZES.map((size) => <option value={size} key={size}>{size}</option>)}
+                </select>
+              </label>
+            )}
             <label className="field field-full">
               <span>Description</span>
               <textarea rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />

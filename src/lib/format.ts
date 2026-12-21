@@ -28,6 +28,22 @@ export function dateLabel(value: string | null | undefined): string {
   }).format(date)
 }
 
+export function dateTimeLabel(value: string | null | undefined): string {
+  if (!value) return 'Not synced yet'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat('en-NG', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'Africa/Lagos',
+    timeZoneName: 'short',
+  }).format(date)
+}
+
 export function initials(name: string): string {
   return name
     .trim()

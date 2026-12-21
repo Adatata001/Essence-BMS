@@ -11,6 +11,7 @@ export interface Client {
   address: string | null
   cleaning_type: string | null
   property_type: string | null
+  property_size: string | null
   notes: string | null
   source: RecordSource
   google_row_id: string | null
@@ -25,6 +26,7 @@ export interface Service {
   duration: string | null
   cleaning_type: string | null
   property_type: string | null
+  property_size: string | null
   source: RecordSource
   google_row_id: string | null
   created_at: string
@@ -41,6 +43,7 @@ export interface Job {
   status: JobStatus
   cleaning_type: string | null
   property_type: string | null
+  property_size: string | null
   notes: string | null
   google_row_id: string | null
   created_at: string

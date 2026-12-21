@@ -29,7 +29,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { useCollection } from '../lib/useCollection'
-import { compactMoney, dateLabel, money } from '../lib/format'
+import { compactMoney, dateLabel, dateTimeLabel, money } from '../lib/format'
 import { csvFilename, downloadCsv } from '../lib/csv'
 import { Loader } from '../components/Loader'
 import { StatCard } from '../components/StatCard'
@@ -67,7 +67,7 @@ function key(name: string): string {
 const tooltipStyle = {
   borderRadius: 12,
   border: '1px solid #dfe8e6',
-  boxShadow: '0 12px 30px rgba(15, 80, 72, 0.12)',
+  boxShadow: '0 12px 30px rgba(11, 47, 90, 0.12)',
   fontSize: 12,
 }
 
@@ -265,7 +265,7 @@ export function DashboardPage() {
           <p className="eyebrow">Essence Cleaning Services</p>
           <h2 className="dashboard-title">Business performance</h2>
         </div>
-        <button className="button button-secondary" type="button" onClick={exportDashboard}>
+        <button className="button button-export" type="button" onClick={exportDashboard}>
           <Sparkles size={16} /> Export summary CSV
         </button>
       </div>
@@ -419,15 +419,15 @@ export function DashboardPage() {
         <section className="card sheet-card">
           <div className="card-header">
             <div>
-              <h3>Automatic sheet sync</h3>
-              <p>Checks the Google Form sheet every day at 6:00 PM (Africa/Lagos)</p>
+              <h3>Google Form sync</h3>
+              <p>Runs daily at 6:00 PM or whenever you start a manual sync</p>
             </div>
-            <Link to="/settings" className="button button-ghost button-sm">Setup</Link>
+            <Link to="/settings" className="button button-ghost button-sm">Check sheet</Link>
           </div>
           <div className="sheet-summary">
             <div><span className="sheet-number">{latestSync?.rows_seen ?? 0}</span><span>Rows seen</span></div>
             <div><span className="sheet-number">{latestSync?.rows_upserted ?? 0}</span><span>Rows upserted</span></div>
-            <div><span className="sheet-number">{latestSync ? dateLabel(latestSync.ran_at) : '—'}</span><span>Last sync</span></div>
+            <div><span className="sheet-number sheet-sync-time">{dateTimeLabel(latestSync?.ran_at)}</span><span>Last sync</span></div>
           </div>
           {latestSync ? (
             <div className={`alert ${latestSync.status === 'success' ? 'alert-success' : 'alert-warning'}`}>
@@ -437,7 +437,7 @@ export function DashboardPage() {
           ) : (
             <div className="alert alert-warning">
               <CalendarClock size={17} />
-              No automatic sync has run yet. Configure GitHub Actions secrets to enable the 6:00 PM update.
+              No sheet sync has run yet. Check the source tab and set up the server credentials in Settings.
             </div>
           )}
         </section>

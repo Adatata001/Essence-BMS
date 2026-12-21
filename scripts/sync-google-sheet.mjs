@@ -1,31 +1,17 @@
 import { createClient } from '@supabase/supabase-js'
 import { google } from 'googleapis'
 import { config } from 'dotenv'
+import { pathToFileURL } from 'node:url'
 
 config()
 
-const supabaseUrl = process.env.SUPABASE_URL
-const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 const sheetUrl = process.env.GOOGLE_SHEET_URL
 const apiKey = process.env.GOOGLE_API_KEY
 const serviceAccountJson = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim() || ''
 const range = process.env.GOOGLE_RESPONSES_RANGE?.trim() || 'Form Responses 1!A:Z'
 const gid = process.env.GOOGLE_RESPONSES_GID?.trim() || ''
 
-if (!supabaseUrl || !serviceRoleKey) {
-  console.error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY')
-  process.exit(1)
-}
-if (!sheetUrl) {
-  console.error('Missing GOOGLE_SHEET_URL')
-  process.exit(1)
-}
-
-const supabase = createClient(supabaseUrl, serviceRoleKey, {
-  auth: { persistSession: false, autoRefreshToken: false },
-})
-
-function extractSpreadsheetId(url) {
+export function extractSpreadsheetId(url) {
   const match = url.match(/\/spreadsheets\/d\/([^/?]+)/)
   return match?.[1] ?? null
 }
@@ -44,6 +30,16 @@ function csvUrl(url, gidValue) {
     return parsed.toString()
   }
   return parsed.toString()
+}
+
+function qualifiedRange(value, fallbackTab) {
+  const bang = value.indexOf('!')
+  const rawTab = bang >= 0 ? value.slice(0, bang) : fallbackTab
+  const cells = bang >= 0 ? value.slice(bang + 1) : value
+  const quotedTab = rawTab.startsWith("'")
+    ? rawTab
+    : `'${rawTab.replace(/'/g, "''")}'`
+  return `${quotedTab}!${cells}`
 }
 
 function parseCsv(text) {
@@ -79,8 +75,10 @@ function parseCsv(text) {
   return rows
 }
 
-async function fetchRows() {
+async function fetchSheet() {
+  if (!sheetUrl) throw new Error('GOOGLE_SHEET_URL is not configured on the server.')
   const id = extractSpreadsheetId(sheetUrl)
+  let apiReadError = ''
 
   if (id && (serviceAccountJson || apiKey)) {
     let auth = apiKey
@@ -101,35 +99,65 @@ async function fetchRows() {
       })
     }
 
-    const sheets = google.sheets({ version: 'v4', auth })
-    const ranges = [range, 'Form Responses 1!A:Z', 'Sheet1!A:Z'].filter(
-      (value, index, list) => list.indexOf(value) === index,
-    )
-    let lastError
-    for (const currentRange of ranges) {
-      try {
-        const response = await sheets.spreadsheets.values.get({
-          spreadsheetId: id,
-          range: currentRange,
-        })
-        const values = response.data.values ?? []
-        if (values.length) return values
-      } catch (error) {
-        lastError = error
+    try {
+      const sheets = google.sheets({ version: 'v4', auth })
+      const metadata = await sheets.spreadsheets.get({
+        spreadsheetId: id,
+        fields: 'properties.title,sheets.properties(sheetId,title,index)',
+      })
+      const tabs = (metadata.data.sheets ?? []).map((sheet) => ({
+        title: sheet.properties?.title ?? 'Untitled tab',
+        gid: String(sheet.properties?.sheetId ?? ''),
+      }))
+      const requestedTab = range.includes('!') ? range.slice(0, range.indexOf('!')).replace(/^'|'$/g, '') : ''
+      const selectedTab = tabs.find((tab) => tab.title === requestedTab) ??
+        tabs.find((tab) => /^form responses?/i.test(tab.title)) ?? tabs[0]
+      const ranges = [
+        qualifiedRange(range, selectedTab?.title ?? 'Form Responses 1'),
+        qualifiedRange('A:Z', 'Form Responses 1'),
+        qualifiedRange('A:Z', 'Sheet1'),
+      ].filter((value, index, list) => list.indexOf(value) === index)
+      let lastError
+      for (const currentRange of ranges) {
+        try {
+          const response = await sheets.spreadsheets.values.get({
+            spreadsheetId: id,
+            range: currentRange,
+          })
+          const values = response.data.values ?? []
+          if (values.length) return {
+            values,
+            title: metadata.data.properties?.title ?? 'Google Form responses',
+            tabs,
+            range: currentRange,
+            sourceTab: currentRange.split('!')[0].replace(/^'|'$/g, ''),
+          }
+        } catch (error) {
+          lastError = error
+        }
       }
+      if (lastError) throw lastError
+      throw new Error('No response rows were found in the configured sheet tab.')
+    } catch (error) {
+      const status = typeof error === 'object' && error !== null && 'status' in error ? error.status : undefined
+      apiReadError = status ? `Google Sheets API returned HTTP ${status}.` : 'Google Sheets API could not read the workbook.'
     }
-    if (lastError) {
-      const message = lastError instanceof Error ? lastError.message : String(lastError)
-      throw new Error(
-        `Google Sheets API could not read the response sheet. Check spreadsheet sharing, the service-account email, and Google Sheets API access. ${message}`,
-      )
-    }
-    throw new Error('No response sheet found')
   }
 
   const response = await fetch(csvUrl(sheetUrl, gid))
-  if (!response.ok) throw new Error(`Sheet fetch failed with ${response.status}`)
-  return parseCsv(await response.text())
+  if (!response.ok) {
+    const csvError = `The configured public CSV tab returned HTTP ${response.status}.`
+    throw new Error(apiReadError
+      ? `${apiReadError} ${csvError} For a private spreadsheet, share it with a Google service account and configure GOOGLE_SERVICE_ACCOUNT_JSON.`
+      : csvError)
+  }
+  return {
+    values: parseCsv(await response.text()),
+    title: 'Google Form responses',
+    tabs: [],
+    range: `gid ${gid || '0'}`,
+    sourceTab: `gid ${gid || '0'}`,
+  }
 }
 
 function normalize(value) {
@@ -139,11 +167,11 @@ function normalize(value) {
 function findValue(row, aliases) {
   const keys = Object.keys(row)
   for (const alias of aliases) {
-    const exact = keys.find((key) => normalize(key) === normalize(alias))
+    const exact = keys.find((key) => normalize(key) === normalize(alias) && String(row[key] ?? '').trim())
     if (exact) return String(row[exact] ?? '').trim()
   }
   for (const alias of aliases) {
-    const partial = keys.find((key) => normalize(key).includes(normalize(alias)))
+    const partial = keys.find((key) => normalize(key).includes(normalize(alias)) && String(row[key] ?? '').trim())
     if (partial) return String(row[partial] ?? '').trim()
   }
   return ''
@@ -188,15 +216,38 @@ function normalizePropertyType(value, context = '') {
   const text = `${value} ${context}`.toLowerCase()
   if (/(office|workplace)/.test(text)) return 'office'
   if (/(commercial|shop|store|warehouse|facility|business)/.test(text)) return 'commercial'
-  if (/(resident|home|house|apartment|flat)/.test(text)) return 'residential'
+  if (/(resident|residence|home|house|apartment|flat)/.test(text)) return 'residential'
   return null
+}
+
+function normalizePropertySize(value) {
+  const text = String(value ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
+  if (text.includes('self') || text.includes('studio') || text.includes('bachelor')) return 'Self-contain / Studio'
+  if (text.includes('single') || text.includes('one room') || text === 'room') return 'Single room'
+  const bedroomWords = { one: '1', two: '2', three: '3', four: '4', five: '5', six: '6' }
+  const bedrooms = text.match(/([1-6])\s*[- ]?bed(?:room)?s?\b/) ??
+    text.match(/\b(one|two|three|four|five|six)\s*[- ]?bed(?:room)?s?\b/)
+  const count = bedrooms?.[1] ?? (/^[1-6]$/.test(text) ? text : '')
+  return count ? `${bedroomWords[count] ?? count}-bedroom flat` : ''
+}
+
+const fixedPrices = {
+  'Deep Cleaning': [35000, 40000, 50000, 80000, 120000, 150000, 180000, 210000],
+  'Standard Cleaning': [15000, 20000, 30000, 60000, 90000, 120000, 150000, 180000],
+  'Move-in / Move-out Cleaning': [40000, 45000, 55000, 85000, 125000, 155000, 185000, 215000],
+}
+const residentialSizes = ['Single room', 'Self-contain / Studio', '1-bedroom flat', '2-bedroom flat', '3-bedroom flat', '4-bedroom flat', '5-bedroom flat', '6-bedroom flat']
+
+function fixedResidentialPrice(cleaningType, propertySize) {
+  const sizeIndex = residentialSizes.indexOf(propertySize)
+  return sizeIndex < 0 ? 0 : fixedPrices[cleaningType]?.[sizeIndex] ?? 0
 }
 
 function key(value) {
   return normalize(value)
 }
 
-function mapRows(rows) {
+export function mapRows(rows) {
   if (rows.length < 2) return []
   const headers = rows[0].map((cell) => String(cell ?? '').trim())
   return rows
@@ -204,28 +255,39 @@ function mapRows(rows) {
     .filter((row) => row.some((cell) => String(cell ?? '').trim() !== ''))
     .map((row, index) => {
       const record = Object.fromEntries(headers.map((header, i) => [header, String(row[i] ?? '').trim()]))
-      const rawCleaning = findValue(record, ['cleaning type', 'service type', 'type of cleaning', 'package'])
-      const rawProperty = findValue(record, ['property type', 'space type', 'business or residential', 'residential or business', 'home or office'])
+      const rawCleaning = findValue(record, ['service required', 'cleaning type', 'service type', 'type of cleaning', 'cleaning package', 'package'])
+      const rawProperty = findValue(record, [
+        'is this booking for a residence or a business', 'residence or business',
+        'business or residential', 'residential or business', 'home or office', 'property type', 'space type',
+      ])
+      const rawSize = findValue(record, [
+        'property size', 'home size', 'house size', 'type of apartment', 'type of business',
+        'business size', 'number of rooms', 'room type', 'number of bedrooms', 'bedroom count',
+      ]) || rawProperty
       const cleaningType = normalizeCleaningType(rawCleaning)
       const propertyType = normalizePropertyType(rawProperty, `${rawCleaning} ${cleaningType}`)
+      const propertySize = propertyType === 'residential' ? normalizePropertySize(rawSize) : ''
       const serviceName =
-        findValue(record, ['service rendered', 'requested service', 'service name', 'cleaning service', 'service']) ||
+        findValue(record, ['service required', 'service rendered', 'requested service', 'service name', 'cleaning service']) ||
         cleaningType ||
         'Cleaning Service'
       const name = findValue(record, ['full name', 'client name', 'customer name', 'name'])
       const phone = findValue(record, ['phone number', 'phone', 'mobile', 'whatsapp'])
       const rowId = String(index + 2)
+      const quotedAmount = parseAmount(findValue(record, ['amount', 'quote', 'price', 'cost', 'fee', 'total']))
+      const fixedAmount = fixedResidentialPrice(cleaningType, propertySize)
       return {
         rowId,
-        date: normalizeDate(findValue(record, ['timestamp', 'submitted at', 'date submitted', 'date'])),
+        date: normalizeDate(findValue(record, ['date for service to be rendered', 'service date', 'appointment date', 'timestamp', 'submitted at', 'date submitted', 'date'])),
         name,
         phone,
         email: findValue(record, ['email address', 'email']) || null,
         address: findValue(record, ['address', 'location', 'service address']) || null,
         cleaningType,
         propertyType,
+        propertySize,
         serviceName,
-        amount: parseAmount(findValue(record, ['amount', 'quote', 'price', 'cost', 'fee', 'total'])),
+        amount: fixedAmount || quotedAmount,
         status: normalizeStatus(findValue(record, ['status', 'job status', 'request status'])),
         notes: findValue(record, ['additional information', 'instructions', 'message', 'details', 'notes']) || null,
       }
@@ -233,7 +295,7 @@ function mapRows(rows) {
     .filter((item) => item.name || item.serviceName)
 }
 
-async function upsertBy(sourceRows, table, matchFn, rowToPayload, idField = 'id') {
+async function upsertBy(supabase, sourceRows, table, matchFn, rowToPayload, idField = 'id') {
   const { data: existing, error } = await supabase.from(table).select('*')
   if (error) throw error
   const rows = existing ?? []
@@ -260,10 +322,58 @@ async function upsertBy(sourceRows, table, matchFn, rowToPayload, idField = 'id'
   return upserted
 }
 
-async function main() {
-  const rawRows = await fetchRows()
-  const records = mapRows(rawRows)
+export async function inspectGoogleSheet() {
+  const sheet = await fetchSheet()
+  const headers = (sheet.values[0] ?? []).map((cell) => String(cell ?? '').trim())
+  const records = mapRows(sheet.values)
+  const mappings = [
+    ['Client name', ['full name', 'client name', 'customer name', 'name']],
+    ['Phone', ['phone number', 'phone', 'mobile', 'whatsapp']],
+    ['Address', ['address', 'location', 'service address']],
+    ['Cleaning type', ['service required', 'cleaning type', 'service type', 'type of cleaning', 'cleaning package', 'package']],
+    ['Property type', ['is this booking for a residence or a business', 'residence or business', 'business or residential', 'residential or business', 'home or office', 'property type', 'space type']],
+    ['Property size', ['property size', 'home size', 'house size', 'type of apartment', 'type of business', 'business size', 'number of rooms', 'room type', 'number of bedrooms', 'bedroom count']],
+    ['Service', ['service required', 'service rendered', 'requested service', 'service name', 'cleaning service']],
+    ['Amount', ['amount', 'quote', 'price', 'cost', 'fee', 'total']],
+    ['Date', ['date for service to be rendered', 'service date', 'appointment date', 'timestamp', 'submitted at', 'date submitted', 'date']],
+    ['Email', ['email address', 'email']],
+    ['Notes', ['any additional services', 'additional information', 'instructions', 'message', 'business size', 'details', 'notes']],
+  ].map(([label, aliases]) => {
+    const normalizedHeaders = headers.map((header) => [header, key(header)])
+    const matchedHeaders = aliases.flatMap((alias) => {
+      const normalizedAlias = key(alias)
+      return normalizedHeaders
+        .filter(([header, normalized]) =>
+          (normalized === normalizedAlias || normalized.includes(normalizedAlias)) &&
+          !(label === 'Address' && key(header).includes('email')),
+        )
+        .map(([header]) => header)
+    })
+    const header = [...new Set(matchedHeaders)].join(' / ')
+    return { label, header: header || null }
+  })
+  const seenClients = new Set(records.filter((row) => row.name).map((row) => `${key(row.name)}|${key(row.phone)}`))
+  const seenServices = new Set(records.map((row) => `${key(row.serviceName)}|${key(row.cleaningType)}|${key(row.propertyType)}|${key(row.propertySize)}`))
+  return {
+    title: sheet.title,
+    tabs: sheet.tabs,
+    sourceTab: sheet.sourceTab,
+    range: sheet.range,
+    headers,
+    mappings,
+    rowsSeen: records.length,
+    destinationCounts: { clients: seenClients.size, services: seenServices.size, jobs: records.length },
+    records,
+  }
+}
 
+export async function syncRecords(records) {
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!supabaseUrl || !serviceRoleKey) throw new Error('Supabase server credentials are not configured.')
+  const supabase = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
   const clientRows = []
   const serviceRows = []
   const seenClients = new Set()
@@ -275,7 +385,7 @@ async function main() {
       seenClients.add(clientIdentity)
       clientRows.push(record)
     }
-    const serviceIdentity = `${key(record.serviceName)}|${key(record.cleaningType)}|${key(record.propertyType)}`
+    const serviceIdentity = `${key(record.serviceName)}|${key(record.cleaningType)}|${key(record.propertyType)}|${key(record.propertySize)}`
     if (record.serviceName && !seenServices.has(serviceIdentity)) {
       seenServices.add(serviceIdentity)
       serviceRows.push(record)
@@ -283,7 +393,7 @@ async function main() {
   }
 
   let upserted = 0
-  upserted += await upsertBy(
+  upserted += await upsertBy(supabase,
     clientRows,
     'clients',
     (candidate, row) =>
@@ -296,30 +406,35 @@ async function main() {
       address: row.address,
       cleaning_type: row.cleaningType || null,
       property_type: row.propertyType,
+      property_size: row.propertySize || null,
       source: 'sheet',
       google_row_id: row.rowId,
       notes: row.notes,
     }),
   )
 
-  upserted += await upsertBy(
+  upserted += await upsertBy(supabase,
     serviceRows,
     'services',
     (candidate, row) =>
       candidate.google_row_id === row.rowId ||
-      (key(candidate.name) === key(row.serviceName) && key(candidate.cleaning_type) === key(row.cleaningType)),
+      (key(candidate.name) === key(row.serviceName) &&
+        key(candidate.cleaning_type) === key(row.cleaningType) &&
+        key(candidate.property_type) === key(row.propertyType) &&
+        key(candidate.property_size) === key(row.propertySize)),
     (row) => ({
       name: row.serviceName,
       description: row.notes,
       price: row.amount,
       cleaning_type: row.cleaningType || null,
       property_type: row.propertyType,
+      property_size: row.propertySize || null,
       source: 'sheet',
       google_row_id: row.rowId,
     }),
   )
 
-  upserted += await upsertBy(
+  upserted += await upsertBy(supabase,
     records,
     'jobs',
     (candidate, row) =>
@@ -335,26 +450,42 @@ async function main() {
       status: row.status,
       cleaning_type: row.cleaningType || null,
       property_type: row.propertyType,
+      property_size: row.propertySize || null,
       notes: row.notes,
       google_row_id: row.rowId,
     }),
   )
 
-  await supabase.from('sync_runs').insert({
+  const { error } = await supabase.from('sync_runs').insert({
     source: 'google_sheet',
     status: 'success',
     rows_seen: records.length,
     rows_upserted: upserted,
     message: `Synced ${records.length} form rows`,
   })
+  if (error) throw error
 
-  console.log(`Sync complete: ${records.length} rows seen, ${upserted} rows upserted`)
+  return { rowsSeen: records.length, rowsUpserted: upserted, clients: clientRows.length, services: serviceRows.length, jobs: records.length }
 }
 
-main().catch(async (error) => {
+async function main() {
+  if (!(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL) || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    throw new Error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY')
+  }
+  const inspection = await inspectGoogleSheet()
+  const result = await syncRecords(inspection.records)
+  console.log(`Sync complete: ${result.rowsSeen} rows seen, ${result.rowsUpserted} rows upserted`)
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(async (error) => {
   const message = error instanceof Error ? error.message : String(error)
   console.error(message)
   try {
+    const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+    if (!supabaseUrl || !serviceRoleKey) throw new Error('No server credentials')
+    const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } })
     await supabase.from('sync_runs').insert({
       source: 'google_sheet',
       status: 'error',
@@ -366,4 +497,5 @@ main().catch(async (error) => {
     // ignore secondary logging failure
   }
   process.exit(1)
-})
+  })
+}

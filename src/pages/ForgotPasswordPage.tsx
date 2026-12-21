@@ -3,11 +3,11 @@ import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, MailCheck } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { adminEmail, businessName } from '../lib/supabase'
+import { businessName } from '../lib/supabase'
 import { getBrandLogo } from '../lib/brand'
 
 export function ForgotPasswordPage() {
-  const [email, setEmail] = useState(adminEmail)
+  const [email, setEmail] = useState('')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -46,6 +46,7 @@ export function ForgotPasswordPage() {
                 type="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
+                placeholder="Enter your admin email"
                 autoComplete="email"
                 required
               />

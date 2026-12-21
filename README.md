@@ -4,12 +4,13 @@ Single-admin business management system for Google Form responses, clients, serv
 
 ## Features
 
-- Password-protected single-admin login for `udehjudith714@gmail.com`, with optional prefilled password
+- Password-protected single-admin login for `udehjudith714@gmail.com`, with a blank email field on sign-in
 - Obscured password field with show/hide toggle and reset-password flow
 - Split laptop login screen with a floating brand logo over the welcome heading
 - Centered mobile login layout
 - Dashboard with cashflow area chart, job pipeline donut, top-service bars, sparklines, and recent activity
-- Clients and services derived from one Google Form sheet, plus manual entry
+- Google Form response inspection and manual sync from Settings into Clients, Services, and Jobs
+- Residential jobs and services use the fixed price list in Settings; office work remains custom quoted
 - Manual fields for full name, address, phone number, cleaning type, and residential/business category
 - Jobs with pending, completed, rejected, and paid statuses
 - Expenses such as transport, supplies, fuel, and equipment
@@ -24,34 +25,36 @@ Single-admin business management system for Google Form responses, clients, serv
    npm install
    ```
 
-2. Move your real credentials into `.env`. Keep `.env.example` as placeholders only.
+2. Add your credentials to `.env` for local development and to the Vercel project for deployment. Keep `.env.example` as placeholders only.
 
-   Required:
+   Browser app settings:
 
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
-   - `VITE_GOOGLE_SHEET_URL`
-
-   Optional:
-
-   - `VITE_ADMIN_PASSWORD` to prefill the login password for quick sign-in
-   - `VITE_GOOGLE_API_KEY` for reliable spreadsheet reads
-   - `VITE_GOOGLE_RESPONSES_RANGE`, default `Form Responses 1!A:Z`
-   - `VITE_GOOGLE_RESPONSES_GID` when using CSV export without an API key
    - `VITE_CURRENCY`, default `NGN`
+   - `VITE_ADMIN_EMAIL`, optional; defaults to the configured administrator account
+
+   The in-app **Check sheet and tabs** and **Sync now** buttons use a Vercel serverless endpoint. Add these server-only environment variables to the Vercel project (do not prefix the service key with `VITE_`):
+
+   - `SUPABASE_URL` (or use the existing `VITE_SUPABASE_URL`)
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `GOOGLE_SHEET_URL`
+   - `GOOGLE_SERVICE_ACCOUNT_JSON` or `GOOGLE_API_KEY`, depending on sheet access
+   - `GOOGLE_RESPONSES_RANGE`, default `Form Responses 1!A:Z`
+   - `GOOGLE_RESPONSES_GID` for public CSV access without Google API credentials
 
    Note: anything prefixed with `VITE_` is visible in the browser bundle. Use a dedicated admin password and rotate it in Supabase Auth if needed.
 
-3. Run both SQL migrations in your Supabase SQL editor:
+3. Run all SQL migrations in order in your Supabase SQL editor:
 
    - `supabase/migrations/001_initial_schema.sql`
    - `supabase/migrations/002_form_responses_and_statuses.sql`
-
-   If the first migration was already run, only the second is needed.
+   - `supabase/migrations/003_sync_runs_and_job_sheet_id.sql`
+   - `supabase/migrations/004_property_sizes.sql`
 
 4. In Supabase Authentication, create exactly one user:
 
-   - Email: `udehjudith714@gmail.com`
+   - Email: your chosen password
    - Password: your chosen password
 
    The app has no sign-up page. The database trigger rejects any other email and any second auth account.
@@ -69,7 +72,7 @@ Single-admin business management system for Google Form responses, clients, serv
 
 ## Google Form sheet format
 
-The app reads one response sheet and derives clients, services, and job requests from each row. Google Forms usually names this tab `Form Responses 1`; set `VITE_GOOGLE_RESPONSES_RANGE` if yours is different.
+The app reads the configured response tab and derives clients, services, and job requests from each row. Google Forms usually names this tab `Form Responses 1`; set `GOOGLE_RESPONSES_RANGE` if yours is different.
 
 Recommended columns:
 
@@ -87,11 +90,11 @@ Recognised aliases include:
 - Status: `Job Status`, `Request Status`
 - Notes: `Message`, `Details`, `Additional Information`, `Instructions`
 
-For a private sheet, create a Google service account, share the response spreadsheet with its `client_email` as a Viewer, and save the full service account JSON in GitHub Actions as `GOOGLE_SERVICE_ACCOUNT_JSON`. The sync uses this credential before `GOOGLE_API_KEY`.
+For a private sheet, create a Google service account, share the response spreadsheet with its `client_email` as a Viewer, and save the full service account JSON in Vercel and GitHub Actions as `GOOGLE_SERVICE_ACCOUNT_JSON`. The sync uses this credential before `GOOGLE_API_KEY`.
 
 Without a service account or API key, the sheet must be published/shared for CSV export. An API key does not grant access to a private spreadsheet; use a service account for private customer responses.
 
-Settings shows the detected column headers so you can confirm the mapping.
+Settings can inspect the spreadsheet tabs and detected column headers before importing. It reports how many distinct clients and services and how many jobs it will process. When Google API access is unavailable, it can read the configured public CSV tab but cannot list tab names.
 
 ## Branding
 
