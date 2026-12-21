@@ -87,7 +87,9 @@ Recognised aliases include:
 - Status: `Job Status`, `Request Status`
 - Notes: `Message`, `Details`, `Additional Information`, `Instructions`
 
-If no API key is set, the sheet must be published/shared for CSV export. For production, an API key restricted to your domain is more reliable.
+For a private sheet, create a Google service account, share the response spreadsheet with its `client_email` as a Viewer, and save the full service account JSON in GitHub Actions as `GOOGLE_SERVICE_ACCOUNT_JSON`. The sync uses this credential before `GOOGLE_API_KEY`.
+
+Without a service account or API key, the sheet must be published/shared for CSV export. An API key does not grant access to a private spreadsheet; use a service account for private customer responses.
 
 Settings shows the detected column headers so you can confirm the mapping.
 

@@ -115,7 +115,7 @@ export function SettingsPage() {
           </div>
           <p className="settings-note">
             Add these repository secrets in GitHub: <code>SUPABASE_URL</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code>,
-            <code>GOOGLE_SHEET_URL</code>, and optionally <code>GOOGLE_API_KEY</code>, <code>GOOGLE_RESPONSES_RANGE</code>,
+            <code>GOOGLE_SHEET_URL</code>, and optionally <code>GOOGLE_SERVICE_ACCOUNT_JSON</code>, <code>GOOGLE_API_KEY</code>, <code>GOOGLE_RESPONSES_RANGE</code>,
             <code>GOOGLE_RESPONSES_GID</code>. Never put service keys in <code>VITE_</code> variables.
           </p>
         </section>

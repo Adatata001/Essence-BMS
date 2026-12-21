@@ -8,6 +8,7 @@ const supabaseUrl = process.env.SUPABASE_URL
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 const sheetUrl = process.env.GOOGLE_SHEET_URL
 const apiKey = process.env.GOOGLE_API_KEY
+const serviceAccountJson = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim() || ''
 const range = process.env.GOOGLE_RESPONSES_RANGE?.trim() || 'Form Responses 1!A:Z'
 const gid = process.env.GOOGLE_RESPONSES_GID?.trim() || ''
 
@@ -81,8 +82,26 @@ function parseCsv(text) {
 async function fetchRows() {
   const id = extractSpreadsheetId(sheetUrl)
 
-  if (id && apiKey) {
-    const sheets = google.sheets({ version: 'v4', auth: apiKey })
+  if (id && (serviceAccountJson || apiKey)) {
+    let auth = apiKey
+    if (serviceAccountJson) {
+      let credentials
+      try {
+        credentials = JSON.parse(serviceAccountJson)
+      } catch {
+        throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON must contain valid service-account JSON.')
+      }
+      if (!credentials.client_email || !credentials.private_key) {
+        throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON must include client_email and private_key.')
+      }
+      auth = new google.auth.JWT({
+        email: credentials.client_email,
+        key: credentials.private_key,
+        scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
+      })
+    }
+
+    const sheets = google.sheets({ version: 'v4', auth })
     const ranges = [range, 'Form Responses 1!A:Z', 'Sheet1!A:Z'].filter(
       (value, index, list) => list.indexOf(value) === index,
     )
@@ -99,7 +118,13 @@ async function fetchRows() {
         lastError = error
       }
     }
-    throw lastError ?? new Error('No response sheet found')
+    if (lastError) {
+      const message = lastError instanceof Error ? lastError.message : String(lastError)
+      throw new Error(
+        `Google Sheets API could not read the response sheet. Check spreadsheet sharing, the service-account email, and Google Sheets API access. ${message}`,
+      )
+    }
+    throw new Error('No response sheet found')
   }
 
   const response = await fetch(csvUrl(sheetUrl, gid))
