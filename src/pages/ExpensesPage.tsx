@@ -25,7 +25,7 @@ const emptyForm: ExpenseForm = {
   notes: '',
 }
 
-const categories = ['Transport', 'Supplies', 'Fuel', 'Airtime', 'Equipment', 'Other']
+const categories = ['Transport', 'Feeding', 'Equipment', 'Supplies', 'Fuel', 'Airtime', 'Other']
 
 export function ExpensesPage() {
   const expenses = useCollection<Expense>('expenses', 'expense_date')
@@ -115,7 +115,7 @@ export function ExpensesPage() {
     <div className="page-stack">
       <PageHeader
         title="Expenses"
-        description="Track transport, supplies and every other running cost."
+        description="Track transport, feeding, equipment and other running costs."
         action={
           <>
             <button className="button button-export" type="button" onClick={exportCsv}>
@@ -158,7 +158,7 @@ export function ExpensesPage() {
           <EmptyState
             icon={<CreditCard size={24} />}
             title="No expenses recorded"
-            description="Add transport money and other costs to see true profit."
+            description="Add transport, feeding, equipment and other costs to see true profit."
             action={
               <button className="button button-primary button-sm" type="button" onClick={openAdd}>
                 <Plus size={15} /> Add expense
@@ -205,21 +205,19 @@ export function ExpensesPage() {
       {modalOpen && (
         <Modal
           title={editingId ? 'Edit expense' : 'Add expense'}
-          description="Record money spent on transport, supplies or operations."
+          description="Record transport, feeding, equipment and other operating costs."
           onClose={() => setModalOpen(false)}
         >
           <form className="form-grid" onSubmit={(event) => void save(event)}>
             <label className="field field-full">
               <span>Category</span>
-              <input
-                list="expense-categories"
+              <select
                 value={form.category}
                 onChange={(event) => setForm({ ...form, category: event.target.value })}
                 required
-              />
-              <datalist id="expense-categories">
-                {categories.map((category) => <option value={category} key={category} />)}
-              </datalist>
+              >
+                {categories.map((category) => <option value={category} key={category}>{category}</option>)}
+              </select>
             </label>
             <label className="field">
               <span>Amount</span>

@@ -267,15 +267,26 @@ export function mapRows(rows) {
       const cleaningType = normalizeCleaningType(rawCleaning)
       const propertyType = normalizePropertyType(rawProperty, `${rawCleaning} ${cleaningType}`)
       const propertySize = propertyType === 'residential' ? normalizePropertySize(rawSize) : ''
-      const serviceName =
+      const serviceName = cleaningType ||
         findValue(record, ['service required', 'service rendered', 'requested service', 'service name', 'cleaning service']) ||
-        cleaningType ||
         'Cleaning Service'
       const name = findValue(record, ['full name', 'client name', 'customer name', 'name'])
       const phone = findValue(record, ['phone number', 'phone', 'mobile', 'whatsapp'])
       const rowId = String(index + 2)
       const quotedAmount = parseAmount(findValue(record, ['amount', 'quote', 'price', 'cost', 'fee', 'total']))
       const fixedAmount = fixedResidentialPrice(cleaningType, propertySize)
+      const baseAmount = fixedAmount || quotedAmount
+      const percentField = findValue(record, ['discount percent', 'discount percentage'])
+      const discountField = percentField || findValue(record, ['discount amount', 'discount given', 'discount'])
+      const percentColumn = Object.keys(record).some((header) => normalize(header).includes('discount') && /%|percent/i.test(header))
+      const isPercent = Boolean(percentField) || percentColumn || /%|percent/i.test(String(discountField))
+      const discountType = !discountField ? 'none' : isPercent ? 'percent' : 'fixed'
+      const discountValue = discountType === 'none' ? 0 : parseAmount(discountField)
+      const requestedDiscount = discountType === 'percent' ? baseAmount * Math.min(discountValue, 100) / 100 : discountValue
+      const discountAmount = Math.min(baseAmount, Math.round(requestedDiscount * 100) / 100)
+      const additionalServices = findValue(record, ['any additional services', 'additional service', 'extra service'])
+      const otherDetails = findValue(record, ['instructions', 'message', 'details', 'business size', 'notes'])
+      const notes = [additionalServices, otherDetails].filter(Boolean).join(' | ') || null
       return {
         rowId,
         date: normalizeDate(findValue(record, ['date for service to be rendered', 'service date', 'appointment date', 'timestamp', 'submitted at', 'date submitted', 'date'])),
@@ -287,9 +298,13 @@ export function mapRows(rows) {
         propertyType,
         propertySize,
         serviceName,
-        amount: fixedAmount || quotedAmount,
+        baseAmount,
+        discountType,
+        discountValue,
+        discountAmount,
+        amount: Math.max(0, baseAmount - discountAmount),
         status: normalizeStatus(findValue(record, ['status', 'job status', 'request status'])),
-        notes: findValue(record, ['additional information', 'instructions', 'message', 'details', 'notes']) || null,
+        notes,
       }
     })
     .filter((item) => item.name || item.serviceName)
@@ -335,6 +350,7 @@ export async function inspectGoogleSheet() {
     ['Property size', ['property size', 'home size', 'house size', 'type of apartment', 'type of business', 'business size', 'number of rooms', 'room type', 'number of bedrooms', 'bedroom count']],
     ['Service', ['service required', 'service rendered', 'requested service', 'service name', 'cleaning service']],
     ['Amount', ['amount', 'quote', 'price', 'cost', 'fee', 'total']],
+    ['Discount', ['discount percent', 'discount percentage', 'discount amount', 'discount given', 'discount']],
     ['Date', ['date for service to be rendered', 'service date', 'appointment date', 'timestamp', 'submitted at', 'date submitted', 'date']],
     ['Email', ['email address', 'email']],
     ['Notes', ['any additional services', 'additional information', 'instructions', 'message', 'business size', 'details', 'notes']],
@@ -425,7 +441,7 @@ export async function syncRecords(records) {
     (row) => ({
       name: row.serviceName,
       description: row.notes,
-      price: row.amount,
+      price: row.baseAmount,
       cleaning_type: row.cleaningType || null,
       property_type: row.propertyType,
       property_size: row.propertySize || null,
@@ -445,6 +461,10 @@ export async function syncRecords(records) {
     (row) => ({
       client_name: row.name || 'Form respondent',
       service_name: row.serviceName,
+      base_amount: row.baseAmount,
+      discount_type: row.discountType,
+      discount_value: row.discountValue,
+      discount_amount: row.discountAmount,
       amount: row.amount,
       job_date: row.date,
       status: row.status,
@@ -461,6 +481,7 @@ export async function syncRecords(records) {
     status: 'success',
     rows_seen: records.length,
     rows_upserted: upserted,
+    clients_upserted: clientRows.length,
     message: `Synced ${records.length} form rows`,
   })
   if (error) throw error

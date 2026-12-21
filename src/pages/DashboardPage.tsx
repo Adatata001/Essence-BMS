@@ -49,6 +49,7 @@ interface SyncRun {
   status: string
   rows_seen: number
   rows_upserted: number
+  clients_upserted?: number
   message: string | null
   ran_at: string
 }

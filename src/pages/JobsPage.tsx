@@ -18,12 +18,13 @@ import { dateLabel, money, todayInput } from '../lib/format'
 import { csvFilename, downloadCsv } from '../lib/csv'
 import { CLEANING_OPTIONS, PROPERTY_OPTIONS, normalizePropertyType, propertyLabel } from '../lib/cleaning'
 import { fixedResidentialPrice, normalizeResidentialSize, RESIDENTIAL_SIZES } from '../lib/pricing'
+import { calculateDiscount } from '../lib/discount'
 import { PageHeader } from '../components/PageHeader'
 import { Modal } from '../components/Modal'
 import { EmptyState } from '../components/EmptyState'
 import { Loader } from '../components/Loader'
 import { SourceBadge } from '../components/SourceBadge'
-import type { Client, Job, JobStatus, PropertyType, Service } from '../lib/types'
+import type { Client, DiscountType, Job, JobStatus, PropertyType, Service } from '../lib/types'
 
 interface JobForm {
   clientChoice: string
@@ -31,6 +32,8 @@ interface JobForm {
   serviceChoice: string
   serviceName: string
   amount: string
+  discountType: DiscountType
+  discountValue: string
   jobDate: string
   status: JobStatus
   cleaningType: string
@@ -45,6 +48,8 @@ const emptyForm: JobForm = {
   serviceChoice: '',
   serviceName: '',
   amount: '',
+  discountType: 'none',
+  discountValue: '',
   jobDate: todayInput(),
   status: 'pending',
   cleaningType: 'Standard Cleaning',
@@ -119,7 +124,9 @@ export function JobsPage() {
       clientName: job.client_name,
       serviceChoice: matchingService?.id ?? '',
       serviceName: job.service_name,
-      amount: String(job.amount),
+      amount: String(job.base_amount ?? (Number(job.amount) + Number(job.discount_amount ?? 0))),
+      discountType: job.discount_type ?? 'none',
+      discountValue: job.discount_type === 'none' ? '' : String(job.discount_value ?? 0),
       jobDate: job.job_date,
       status: job.status,
       cleaningType: job.cleaning_type || matchingService?.cleaningType || 'Standard Cleaning',
@@ -137,12 +144,17 @@ export function JobsPage() {
     setSaving(true)
     setActionError('')
     const fixedPrice = fixedResidentialPrice(form.cleaningType, form.propertyType, form.propertySize)
+    const price = calculateDiscount(fixedPrice ?? (Number(form.amount) || 0), form.discountType, Number(form.discountValue) || 0)
     const payload = {
       client_id: form.clientChoice || null,
       client_name: form.clientName.trim() || 'Walk-in client',
       service_id: form.serviceChoice || null,
       service_name: form.serviceName.trim() || 'Service',
-      amount: fixedPrice ?? (Number(form.amount) || 0),
+      base_amount: price.baseAmount,
+      discount_type: form.discountType,
+      discount_value: form.discountType === 'none' ? 0 : price.discountValue,
+      discount_amount: price.discountAmount,
+      amount: price.amount,
       job_date: form.jobDate,
       status: form.status,
       cleaning_type: form.cleaningType || null,
@@ -177,7 +189,7 @@ export function JobsPage() {
 
   const exportCsv = () => {
     downloadCsv(csvFilename('essence-jobs'), [
-      ['Date', 'Client', 'Service', 'Cleaning Type', 'Property Size', 'Property Type', 'Amount', 'Status', 'Notes', 'Source'],
+      ['Date', 'Client', 'Service', 'Cleaning Type', 'Property Size', 'Property Type', 'Base Amount', 'Discount Type', 'Discount Value', 'Discount Amount', 'Amount Charged', 'Status', 'Notes', 'Source'],
       ...filtered.map((job) => [
         job.job_date,
         job.client_name,
@@ -185,6 +197,10 @@ export function JobsPage() {
         job.cleaning_type ?? '',
         job.property_size ?? '',
         propertyLabel(job.property_type ?? ''),
+        Number(job.base_amount ?? job.amount),
+        job.discount_type === 'percent' ? 'percent' : job.discount_type === 'fixed' ? 'fixed' : '',
+        Number(job.discount_value ?? 0),
+        Number(job.discount_amount ?? 0),
         Number(job.amount),
         job.status,
         job.notes ?? '',
@@ -200,6 +216,8 @@ export function JobsPage() {
     .filter((job) => job.status === 'pending')
     .reduce((total, job) => total + Number(job.amount), 0)
   const rejected = jobs.items.filter((job) => job.status === 'rejected').length
+  const fixedPrice = fixedResidentialPrice(form.cleaningType, form.propertyType, form.propertySize)
+  const priceBreakdown = calculateDiscount(fixedPrice ?? (Number(form.amount) || 0), form.discountType, Number(form.discountValue) || 0)
 
   return (
     <div className="page-stack">
@@ -260,7 +278,8 @@ export function JobsPage() {
                   <th>Client</th>
                   <th>Service</th>
                   <th>Cleaning / property</th>
-                  <th>Amount</th>
+                  <th>Discount</th>
+                  <th>Amount charged</th>
                   <th>Status</th>
                   <th className="table-actions-head">Actions</th>
                 </tr>
@@ -291,6 +310,14 @@ export function JobsPage() {
                         )}
                         {job.property_size && <span className="property-size-label">{job.property_size}</span>}
                       </div>
+                    </td>
+                    <td>
+                      {Number(job.discount_amount ?? 0) > 0 ? (
+                        <div className="discount-cell">
+                          <strong>-{money(Number(job.discount_amount))}</strong>
+                          <span>{job.discount_type === 'percent' ? `${Number(job.discount_value)}%` : 'Fixed'}</span>
+                        </div>
+                      ) : <span className="muted-value">No discount</span>}
                     </td>
                     <td><strong>{money(job.amount)}</strong></td>
                     <td><span className={`status-badge status-${job.status}`}>{job.status}</span></td>
@@ -419,10 +446,37 @@ export function JobsPage() {
               </label>
             )}
             <label className="field">
-              <span>{form.propertyType === 'residential' ? 'Fixed amount' : 'Custom quote'}</span>
-              <input type="number" min="0" step="0.01" value={fixedResidentialPrice(form.cleaningType, form.propertyType, form.propertySize) ?? form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} readOnly={form.propertyType === 'residential'} required />
+              <span>{form.propertyType === 'residential' ? 'Fixed base price' : 'Custom base quote'}</span>
+              <input type="number" min="0" step="0.01" value={fixedPrice ?? form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} readOnly={form.propertyType === 'residential'} required />
               {form.propertyType !== 'residential' && <small className="field-hint">Office pricing is set after assessing the space.</small>}
             </label>
+            <label className="field">
+              <span>Discount type</span>
+              <select value={form.discountType} onChange={(event) => setForm({ ...form, discountType: event.target.value as DiscountType, discountValue: event.target.value === 'none' ? '' : form.discountValue })}>
+                <option value="none">No discount</option>
+                <option value="percent">Percentage</option>
+                <option value="fixed">Fixed amount</option>
+              </select>
+            </label>
+            {form.discountType !== 'none' && (
+              <label className="field">
+                <span>{form.discountType === 'percent' ? 'Discount (%)' : 'Discount amount'}</span>
+                <input
+                  type="number"
+                  min="0"
+                  max={form.discountType === 'percent' ? '100' : undefined}
+                  step={form.discountType === 'percent' ? '0.1' : '1'}
+                  value={form.discountValue}
+                  onChange={(event) => setForm({ ...form, discountValue: event.target.value })}
+                  required
+                />
+              </label>
+            )}
+            <div className="discount-summary field-full">
+              <div><span>Base price</span><strong>{money(priceBreakdown.baseAmount)}</strong></div>
+              <div><span>Discount</span><strong>-{money(priceBreakdown.discountAmount)}</strong></div>
+              <div><span>Final amount</span><strong>{money(priceBreakdown.amount)}</strong></div>
+            </div>
             <label className="field">
               <span>Date</span>
               <input type="date" value={form.jobDate} onChange={(event) => setForm({ ...form, jobDate: event.target.value })} required />

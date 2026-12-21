@@ -42,6 +42,7 @@ interface SyncRun {
   id: string
   status: string
   ran_at: string
+  clients_upserted: number
   rows_seen: number
   rows_upserted: number
   message: string | null
@@ -115,6 +116,7 @@ export function SettingsPage() {
       setSheetCheck(result)
       if (method === 'POST') {
         await syncRuns.refresh()
+        window.dispatchEvent(new Event('google-sheet-synced'))
         const counts = result.result
         setMessage(counts
           ? `Sync complete: ${counts.rowsSeen} responses checked and ${counts.rowsUpserted} records updated across Clients, Services, and Jobs.`

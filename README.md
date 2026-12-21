@@ -11,6 +11,8 @@ Single-admin business management system for Google Form responses, clients, serv
 - Dashboard with cashflow area chart, job pipeline donut, top-service bars, sparklines, and recent activity
 - Google Form response inspection and manual sync from Settings into Clients, Services, and Jobs
 - Residential jobs and services use the fixed price list in Settings; office work remains custom quoted
+- Jobs support percentage or fixed-amount discounts with automatic final-price calculation
+- A client-navigation badge shows the client count from the latest sync until Clients is opened
 - Manual fields for full name, address, phone number, cleaning type, and residential/business category
 - Jobs with pending, completed, rejected, and paid statuses
 - Expenses such as transport, supplies, fuel, and equipment
@@ -51,6 +53,7 @@ Single-admin business management system for Google Form responses, clients, serv
    - `supabase/migrations/002_form_responses_and_statuses.sql`
    - `supabase/migrations/003_sync_runs_and_job_sheet_id.sql`
    - `supabase/migrations/004_property_sizes.sql`
+   - `supabase/migrations/005_job_discounts_and_sync_client_count.sql`
 
 4. In Supabase Authentication, create exactly one user:
 
@@ -76,19 +79,20 @@ The app reads the configured response tab and derives clients, services, and job
 
 Recommended columns:
 
-| Timestamp | Full Name | Email Address | Phone Number | Address | Cleaning Type | Property Type | Service | Amount | Status | Notes |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Timestamp | Full Name | Email Address | Phone Number | Address | Service Required | Property Type | Property Size | Amount | Discount | Status | Additional Services |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 
 Recognised aliases include:
 
 - Name: `Name`, `Client Name`, `Customer Name`
 - Phone: `Phone`, `Mobile`, `WhatsApp`
-- Cleaning type: `Service Type`, `Type of Cleaning`, `Package`, `Standard or Residential Cleaning`
-- Property type: `Business or Residential`, `Residential or Business`, `Home or Office`, `Property`
-- Service: `Service Rendered`, `Requested Service`, `Cleaning Service`
+- Cleaning type and service rendered: `Service Required`, `Service Type`, `Type of Cleaning`, `Package`
+- Property type: `Is this booking for a residence or a business`, `Business or Residential`, `Home or Office`, `Property`
+- Property size: `Property Size`, `Type of Apartment`, `Number of Bedrooms`, `Business Size`
 - Amount: `Quote`, `Price`, `Cost`, `Fee`, `Total`
+- Discount: `Discount`, `Discount Amount`, `Discount Percent`
 - Status: `Job Status`, `Request Status`
-- Notes: `Message`, `Details`, `Additional Information`, `Instructions`
+- Job notes and additional work: `Any Additional Services`, `Message`, `Details`, `Instructions`
 
 For a private sheet, create a Google service account, share the response spreadsheet with its `client_email` as a Viewer, and save the full service account JSON in Vercel and GitHub Actions as `GOOGLE_SERVICE_ACCOUNT_JSON`. The sync uses this credential before `GOOGLE_API_KEY`.
 

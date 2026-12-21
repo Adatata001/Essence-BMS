@@ -160,6 +160,24 @@ code {
   transition: background 0.2s, color 0.2s, transform 0.2s;
 }
 
+.nav-item-label { flex: 1; }
+
+.nav-notification {
+  min-width: 23px;
+  height: 23px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  color: #0b2f5a;
+  background: #bfdbfe;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+
 .nav-item:hover {
   background: rgba(255, 255, 255, 0.08);
   color: #ffffff;
@@ -1557,6 +1575,34 @@ code {
   font-size: 10px;
   line-height: 1.4;
 }
+
+.discount-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.discount-cell strong { color: #a33a36; font-size: 12px; }
+.discount-cell span { color: var(--muted); font-size: 10px; }
+.muted-value { color: #8795a5; font-size: 11px; }
+
+.discount-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 13px;
+  border: 1px solid #e1eaf4;
+  border-radius: 12px;
+  background: #f7faff;
+}
+
+.discount-summary span,
+.discount-summary strong { display: block; }
+.discount-summary span { margin-bottom: 5px; color: var(--muted); font-size: 10px; }
+.discount-summary strong { color: #203d5b; font-size: 13px; }
+.discount-summary > div:last-child strong { color: var(--teal-800); font-size: 15px; }
 
 .logo-settings {
   display: flex;

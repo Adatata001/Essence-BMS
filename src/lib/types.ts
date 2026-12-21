@@ -2,6 +2,7 @@ export type JobStatus = 'pending' | 'completed' | 'rejected' | 'paid'
 export type PayFrequency = 'weekly' | 'monthly' | 'per_job'
 export type RecordSource = 'manual' | 'sheet'
 export type PropertyType = 'residential' | 'office' | 'commercial'
+export type DiscountType = 'none' | 'percent' | 'fixed'
 
 export interface Client {
   id: string
@@ -38,6 +39,10 @@ export interface Job {
   client_name: string
   service_id: string | null
   service_name: string
+  base_amount: number
+  discount_type: DiscountType
+  discount_value: number
+  discount_amount: number
   amount: number
   job_date: string
   status: JobStatus

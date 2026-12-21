@@ -17,6 +17,15 @@ import { useAuth } from '../context/AuthContext'
 import { businessName } from '../lib/supabase'
 import { dateLabel, initials, todayInput } from '../lib/format'
 import { getBrandLogo } from '../lib/brand'
+import { useCollection } from '../lib/useCollection'
+
+interface SyncRun {
+  id: string
+  status: string
+  clients_upserted: number | null
+}
+
+const lastSeenClientSyncKey = 'essence-last-seen-client-sync'
 
 const navItems = [
   { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
@@ -32,6 +41,9 @@ export function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [logo, setLogo] = useState(getBrandLogo)
   const { user, signOut } = useAuth()
+  const syncRuns = useCollection<SyncRun>('sync_runs', 'ran_at')
+  const latestSync = syncRuns.items[0]
+  const [seenClientSyncId, setSeenClientSyncId] = useState(() => window.localStorage.getItem(lastSeenClientSyncKey))
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -45,8 +57,23 @@ export function AppLayout() {
     setSidebarOpen(false)
   }, [location.pathname])
 
+  useEffect(() => {
+    const refreshSyncRuns = () => void syncRuns.refresh()
+    window.addEventListener('google-sheet-synced', refreshSyncRuns)
+    return () => window.removeEventListener('google-sheet-synced', refreshSyncRuns)
+  }, [syncRuns.refresh])
+
   const currentLabel =
     navItems.find((item) => location.pathname.startsWith(item.to))?.label ?? 'Overview'
+  const clientSyncCount = latestSync?.status === 'success' && latestSync.id !== seenClientSyncId
+    ? Number(latestSync.clients_upserted) || 0
+    : 0
+
+  const markClientSyncSeen = () => {
+    if (!latestSync) return
+    window.localStorage.setItem(lastSeenClientSyncKey, latestSync.id)
+    setSeenClientSyncId(latestSync.id)
+  }
 
   const logout = async () => {
     await signOut()
@@ -88,9 +115,15 @@ export function AppLayout() {
               key={to}
               to={to}
               className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`}
+              onClick={to === '/clients' ? markClientSyncSeen : undefined}
             >
               <Icon size={19} />
-              <span>{label}</span>
+              <span className="nav-item-label">{label}</span>
+              {to === '/clients' && clientSyncCount > 0 && (
+                <span className="nav-notification" title={`${clientSyncCount} clients synced`} aria-label={`${clientSyncCount} clients synced`}>
+                  {clientSyncCount > 99 ? '99+' : clientSyncCount}
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>
