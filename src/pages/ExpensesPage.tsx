@@ -9,9 +9,10 @@ import { PageHeader } from '../components/PageHeader'
 import { Modal } from '../components/Modal'
 import { EmptyState } from '../components/EmptyState'
 import { Loader } from '../components/Loader'
-import type { Expense } from '../lib/types'
+import type { Client, Expense } from '../lib/types'
 
 interface ExpenseForm {
+  clientId: string
   category: string
   amount: string
   expenseDate: string
@@ -19,6 +20,7 @@ interface ExpenseForm {
 }
 
 const emptyForm: ExpenseForm = {
+  clientId: '',
   category: 'Transport',
   amount: '',
   expenseDate: todayInput(),
@@ -29,6 +31,7 @@ const categories = ['Transport', 'Feeding', 'Equipment', 'Supplies', 'Fuel', 'Ai
 
 export function ExpensesPage() {
   const expenses = useCollection<Expense>('expenses', 'expense_date')
+  const clients = useCollection<Client>('clients', 'full_name', true)
   const [query, setQuery] = useState('')
   const [form, setForm] = useState<ExpenseForm>(emptyForm)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -39,9 +42,9 @@ export function ExpensesPage() {
   const filtered = useMemo(() => {
     const search = query.trim().toLowerCase()
     return expenses.items.filter((item) =>
-      !search || `${item.category} ${item.notes ?? ''}`.toLowerCase().includes(search),
+      !search || `${item.category} ${item.notes ?? ''} ${clients.items.find((client) => client.id === item.client_id)?.full_name ?? ''}`.toLowerCase().includes(search),
     )
-  }, [expenses.items, query])
+  }, [clients.items, expenses.items, query])
 
   const total = expenses.items.reduce((sum, item) => sum + Number(item.amount), 0)
   const thisMonth = new Date().toISOString().slice(0, 7)
@@ -58,6 +61,7 @@ export function ExpensesPage() {
 
   const openEdit = (item: Expense) => {
     setForm({
+      clientId: item.client_id ?? '',
       category: item.category,
       amount: String(item.amount),
       expenseDate: item.expense_date,
@@ -74,6 +78,7 @@ export function ExpensesPage() {
     setActionError('')
 
     const payload = {
+      client_id: form.clientId || null,
       category: form.category.trim() || 'Other',
       amount: Number(form.amount) || 0,
       expense_date: form.expenseDate,
@@ -106,8 +111,8 @@ export function ExpensesPage() {
 
   const exportCsv = () => {
     downloadCsv(csvFilename('essence-expenses'), [
-      ['Date', 'Category', 'Amount', 'Notes'],
-      ...filtered.map((item) => [item.expense_date, item.category, Number(item.amount), item.notes ?? '']),
+      ['Date', 'Client', 'Category', 'Amount', 'Notes'],
+      ...filtered.map((item) => [item.expense_date, clients.items.find((client) => client.id === item.client_id)?.full_name ?? '', item.category, Number(item.amount), item.notes ?? '']),
     ])
   }
 
@@ -146,7 +151,7 @@ export function ExpensesPage() {
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search category or note"
+              placeholder="Search client, category or note"
             />
           </div>
           <span className="count-chip">{filtered.length} records</span>
@@ -171,6 +176,7 @@ export function ExpensesPage() {
               <thead>
                 <tr>
                   <th>Date</th>
+                <th>Client</th>
                   <th>Category</th>
                   <th>Note</th>
                   <th>Amount</th>
@@ -181,6 +187,7 @@ export function ExpensesPage() {
                 {filtered.map((item) => (
                   <tr key={item.id}>
                     <td>{dateLabel(item.expense_date)}</td>
+                    <td>{clients.items.find((client) => client.id === item.client_id)?.full_name ?? <span className="muted-value">General</span>}</td>
                     <td><span className="category-badge">{item.category}</span></td>
                     <td className="muted">{item.notes || '—'}</td>
                     <td><strong className="negative">-{money(item.amount)}</strong></td>
@@ -209,6 +216,13 @@ export function ExpensesPage() {
           onClose={() => setModalOpen(false)}
         >
           <form className="form-grid" onSubmit={(event) => void save(event)}>
+            <label className="field field-full">
+              <span>Client</span>
+              <select value={form.clientId} onChange={(event) => setForm({ ...form, clientId: event.target.value })}>
+                <option value="">General business expense</option>
+                {clients.items.map((client) => <option value={client.id} key={client.id}>{client.full_name}</option>)}
+              </select>
+            </label>
             <label className="field field-full">
               <span>Category</span>
               <select

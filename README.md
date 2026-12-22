@@ -17,7 +17,10 @@ Single-admin business management system for Google Form responses, clients, serv
 - Jobs with pending, completed, rejected, and paid statuses
 - Expenses such as transport, supplies, fuel, and equipment
 - Staff records with weekly, monthly, or per-job salary structures and dated payment history
-- `essicon.png` used as the default logo and favicon; Settings can upload a replacement
+- White standalone Essence mark in the workspace navigation, with no logo upload controls
+- Manual client, service, job, and expense records linked to clients where appropriate and arranged by their record dates
+- Dark mode can be selected from Settings and is remembered in the browser
+- GitHub Actions syncs the form sheet daily at 12:00 PM Africa/Lagos time
 
 ## Setup
 
@@ -54,6 +57,7 @@ Single-admin business management system for Google Form responses, clients, serv
    - `supabase/migrations/003_sync_runs_and_job_sheet_id.sql`
    - `supabase/migrations/004_property_sizes.sql`
    - `supabase/migrations/005_job_discounts_and_sync_client_count.sql`
+   - `supabase/migrations/006_client_service_expense_links_and_dates.sql`
 
 4. In Supabase Authentication, create exactly one user:
 
@@ -98,11 +102,11 @@ For a private sheet, create a Google service account, share the response spreads
 
 Without a service account or API key, the sheet must be published/shared for CSV export. An API key does not grant access to a private spreadsheet; use a service account for private customer responses.
 
-Settings can inspect the spreadsheet tabs and detected column headers before importing. It reports how many distinct clients and services and how many jobs it will process. When Google API access is unavailable, it can read the configured public CSV tab but cannot list tab names.
+Settings can inspect the spreadsheet tabs and detected column headers before importing. It reports how many distinct clients and services and how many jobs it will process. GitHub Actions and the website use separate environments: add `GOOGLE_SERVICE_ACCOUNT_JSON` to Vercel Production and share the response spreadsheet with the account as a Viewer. The website reports when it only has public CSV access and cannot list tab names.
 
 ## Branding
 
-`public/essicon.png` is the default logo and favicon. Open **Settings** to upload a replacement; it updates the sidebar, sign-in page, and favicon in that browser.
+`public/essence-mark.svg` is the white transparent mark used in the workspace navigation. `public/essicon.png` remains the sign-in logo and favicon.
 
 ## Scripts
 

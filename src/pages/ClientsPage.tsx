@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { Download, Mail, MapPin, Pencil, Phone, Plus, Search, Trash2, Users } from 'lucide-react'
 import { useCollection } from '../lib/useCollection'
 import { supabase } from '../lib/supabase'
-import { initials } from '../lib/format'
+import { dateLabel, initials, todayInput } from '../lib/format'
 import { csvFilename, downloadCsv } from '../lib/csv'
 import { CLEANING_OPTIONS, PROPERTY_OPTIONS, normalizePropertyType, propertyLabel } from '../lib/cleaning'
 import { normalizeResidentialSize, RESIDENTIAL_SIZES } from '../lib/pricing'
@@ -20,6 +20,7 @@ interface ClientRow {
   phone: string
   email: string
   address: string
+  clientDate: string
   cleaningType: string
   propertyType: string
   propertySize: string
@@ -32,6 +33,7 @@ interface ClientForm {
   phone: string
   email: string
   address: string
+  clientDate: string
   cleaningType: string
   propertyType: '' | PropertyType
   propertySize: string
@@ -43,6 +45,7 @@ const emptyForm: ClientForm = {
   phone: '',
   email: '',
   address: '',
+  clientDate: todayInput(),
   cleaningType: 'Standard Cleaning',
   propertyType: 'residential',
   propertySize: '',
@@ -50,7 +53,7 @@ const emptyForm: ClientForm = {
 }
 
 export function ClientsPage() {
-  const clients = useCollection<Client>('clients', 'created_at')
+  const clients = useCollection<Client>('clients', 'client_date')
   const [query, setQuery] = useState('')
   const [form, setForm] = useState<ClientForm>(emptyForm)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -66,6 +69,7 @@ export function ClientsPage() {
         phone: client.phone ?? '',
         email: client.email ?? '',
         address: client.address ?? '',
+        clientDate: client.client_date,
         cleaningType: client.cleaning_type ?? '',
         propertyType: client.property_type ?? '',
         propertySize: client.property_size ?? '',
@@ -99,6 +103,7 @@ export function ClientsPage() {
       phone: client.phone,
       email: client.email,
       address: client.address,
+      clientDate: client.clientDate,
       cleaningType: client.cleaningType || 'Standard Cleaning',
       propertyType: normalizePropertyType(client.propertyType),
       propertySize: normalizeResidentialSize(client.propertySize),
@@ -119,6 +124,7 @@ export function ClientsPage() {
       phone: form.phone.trim() || null,
       email: form.email.trim() || null,
       address: form.address.trim() || null,
+      client_date: form.clientDate,
       cleaning_type: form.cleaningType || null,
       property_type: form.propertyType || null,
       property_size: form.propertyType === 'residential' ? form.propertySize || null : null,
@@ -151,8 +157,9 @@ export function ClientsPage() {
 
   const exportCsv = () => {
     downloadCsv(csvFilename('essence-clients'), [
-      ['Name', 'Phone', 'Email', 'Address', 'Cleaning Type', 'Property Type', 'Property Size', 'Notes', 'Source'],
+      ['Date', 'Name', 'Phone', 'Email', 'Address', 'Cleaning Type', 'Property Type', 'Property Size', 'Notes', 'Source'],
       ...filtered.map((client) => [
+        client.clientDate,
         client.full_name,
         client.phone,
         client.email,
@@ -217,6 +224,7 @@ export function ClientsPage() {
             <table className="data-table">
               <thead>
                 <tr>
+                  <th>Date</th>
                   <th>Client</th>
                   <th>Contact</th>
                   <th>Address</th>
@@ -228,6 +236,7 @@ export function ClientsPage() {
               <tbody>
                 {filtered.map((client) => (
                   <tr key={client.id}>
+                    <td>{dateLabel(client.clientDate)}</td>
                     <td>
                       <div className="person-cell">
                         <span className="avatar">{initials(client.full_name)}</span>
@@ -294,6 +303,10 @@ export function ClientsPage() {
             <label className="field">
               <span>Phone number</span>
               <input value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} required />
+            </label>
+            <label className="field">
+              <span>Client date</span>
+              <input type="date" value={form.clientDate} onChange={(event) => setForm({ ...form, clientDate: event.target.value })} required />
             </label>
             <label className="field field-full">
               <span>Address</span>

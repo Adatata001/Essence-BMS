@@ -87,13 +87,22 @@ export function JobsPage() {
     () =>
       services.items.map((service) => ({
         id: service.id,
+        clientId: service.client_id,
+        clientName: clients.items.find((client) => client.id === service.client_id)?.full_name ?? '',
         name: service.name,
         price: Number(service.price),
         cleaningType: service.cleaning_type ?? '',
         propertyType: normalizePropertyType(service.property_type ?? ''),
         propertySize: normalizeResidentialSize(service.property_size),
       })),
-    [services.items],
+    [clients.items, services.items],
+  )
+
+  const visibleServiceOptions = useMemo(
+    () => form.clientChoice
+      ? serviceOptions.filter((service) => !service.clientId || service.clientId === form.clientChoice)
+      : serviceOptions,
+    [form.clientChoice, serviceOptions],
   )
 
   const filtered = useMemo(() => {
@@ -117,7 +126,8 @@ export function JobsPage() {
   }
 
   const openEdit = (job: Job) => {
-    const matchingClient = clientOptions.find((client) => client.name === job.client_name)
+    const matchingClient = clientOptions.find((client) => client.id === job.client_id)
+      ?? clientOptions.find((client) => client.name === job.client_name)
     const matchingService = serviceOptions.find((service) => service.name === job.service_name)
     setForm({
       clientChoice: matchingClient?.id ?? '',
@@ -364,6 +374,7 @@ export function JobsPage() {
                     ...form,
                     clientChoice: event.target.value,
                     clientName: selected?.name ?? '',
+                    serviceChoice: serviceOptions.find((service) => service.id === form.serviceChoice && (!service.clientId || service.clientId === event.target.value))?.id ?? '',
                     cleaningType: selected?.cleaningType || form.cleaningType,
                     propertyType: selected?.propertyType || form.propertyType,
                     propertySize: selected?.propertySize || form.propertySize,
@@ -373,7 +384,7 @@ export function JobsPage() {
                   })
                 }}
               >
-                <option value="">Type a new client</option>
+                <option value="">Walk-in / unlinked client</option>
                 {clientOptions.map((client) => <option value={client.id} key={client.id}>{client.name}</option>)}
               </select>
             </label>
@@ -390,6 +401,8 @@ export function JobsPage() {
                   setForm({
                     ...form,
                     serviceChoice: event.target.value,
+                    clientChoice: selected?.clientId ?? form.clientChoice,
+                    clientName: selected?.clientName || form.clientName,
                     serviceName: selected?.name ?? '',
                     cleaningType: selected?.cleaningType || form.cleaningType,
                     propertyType: selected?.propertyType || form.propertyType,
@@ -403,7 +416,11 @@ export function JobsPage() {
                 }}
               >
                 <option value="">Type a new service</option>
-                {serviceOptions.map((service) => <option value={service.id} key={service.id}>{service.name}</option>)}
+                {visibleServiceOptions.map((service) => (
+                  <option value={service.id} key={service.id}>
+                    {service.name}{service.clientName ? ` · ${service.clientName}` : ''}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="field">

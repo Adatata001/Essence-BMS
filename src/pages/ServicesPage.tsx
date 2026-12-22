@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { Clock3, Download, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react'
 import { useCollection } from '../lib/useCollection'
 import { supabase } from '../lib/supabase'
-import { money } from '../lib/format'
+import { dateLabel, money, todayInput } from '../lib/format'
 import { csvFilename, downloadCsv } from '../lib/csv'
 import { CLEANING_OPTIONS, PROPERTY_OPTIONS, normalizePropertyType, propertyLabel } from '../lib/cleaning'
 import { fixedResidentialPrice, normalizeResidentialSize, RESIDENTIAL_SIZES } from '../lib/pricing'
@@ -12,9 +12,10 @@ import { Modal } from '../components/Modal'
 import { EmptyState } from '../components/EmptyState'
 import { Loader } from '../components/Loader'
 import { SourceBadge } from '../components/SourceBadge'
-import type { PropertyType, Service } from '../lib/types'
+import type { Client, PropertyType, Service } from '../lib/types'
 
 interface ServiceForm {
+  clientId: string
   name: string
   description: string
   price: string
@@ -22,9 +23,11 @@ interface ServiceForm {
   cleaningType: string
   propertyType: '' | PropertyType
   propertySize: string
+  serviceDate: string
 }
 
 const emptyForm: ServiceForm = {
+  clientId: '',
   name: '',
   description: '',
   price: '',
@@ -32,10 +35,12 @@ const emptyForm: ServiceForm = {
   cleaningType: 'Standard Cleaning',
   propertyType: 'residential',
   propertySize: '',
+  serviceDate: todayInput(),
 }
 
 export function ServicesPage() {
-  const services = useCollection<Service>('services', 'name', true)
+  const services = useCollection<Service>('services', 'service_date')
+  const clients = useCollection<Client>('clients', 'full_name', true)
   const [query, setQuery] = useState('')
   const [form, setForm] = useState<ServiceForm>(emptyForm)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -47,11 +52,11 @@ export function ServicesPage() {
     const search = query.trim().toLowerCase()
     if (!search) return services.items
     return services.items.filter((service) =>
-      `${service.name} ${service.description ?? ''} ${service.cleaning_type ?? ''} ${propertyLabel(service.property_type)}`
+      `${service.name} ${service.description ?? ''} ${service.cleaning_type ?? ''} ${propertyLabel(service.property_type)} ${clients.items.find((client) => client.id === service.client_id)?.full_name ?? ''}`
         .toLowerCase()
         .includes(search),
     )
-  }, [query, services.items])
+  }, [clients.items, query, services.items])
 
   const openAdd = () => {
     setForm(emptyForm)
@@ -62,6 +67,7 @@ export function ServicesPage() {
 
   const openEdit = (service: Service) => {
     setForm({
+      clientId: service.client_id ?? '',
       name: service.name,
       description: service.description ?? '',
       price: String(service.price),
@@ -69,6 +75,7 @@ export function ServicesPage() {
       cleaningType: service.cleaning_type || 'Standard Cleaning',
       propertyType: normalizePropertyType(service.property_type ?? ''),
       propertySize: normalizeResidentialSize(service.property_size),
+      serviceDate: service.service_date,
     })
     setEditingId(service.id)
     setActionError('')
@@ -81,6 +88,7 @@ export function ServicesPage() {
     setActionError('')
     const fixedPrice = fixedResidentialPrice(form.cleaningType, form.propertyType, form.propertySize)
     const payload = {
+      client_id: form.clientId || null,
       name: form.name.trim(),
       description: form.description.trim() || null,
       price: fixedPrice ?? (Number(form.price) || 0),
@@ -88,6 +96,7 @@ export function ServicesPage() {
       cleaning_type: form.cleaningType || null,
       property_type: form.propertyType || null,
       property_size: form.propertyType === 'residential' ? form.propertySize || null : null,
+      service_date: form.serviceDate,
     }
     const result = editingId
       ? await supabase.from('services').update(payload).eq('id', editingId)
@@ -110,8 +119,10 @@ export function ServicesPage() {
 
   const exportCsv = () => {
     downloadCsv(csvFilename('essence-services'), [
-      ['Service', 'Cleaning Type', 'Property Type', 'Property Size', 'Price', 'Duration', 'Description', 'Source'],
+      ['Date', 'Client', 'Service', 'Cleaning Type', 'Property Type', 'Property Size', 'Price', 'Duration', 'Description', 'Source'],
       ...filtered.map((service) => [
+        service.service_date,
+        clients.items.find((client) => client.id === service.client_id)?.full_name ?? '',
         service.name,
         service.cleaning_type ?? '',
         propertyLabel(service.property_type),
@@ -128,7 +139,7 @@ export function ServicesPage() {
     <div className="page-stack">
       <PageHeader
         title="Services"
-        description="Cleaning packages for residential and office spaces."
+        description="See each cleaning service by client and service date."
         action={
           <>
             <button className="button button-export" type="button" onClick={exportCsv}>
@@ -170,6 +181,11 @@ export function ServicesPage() {
                   <SourceBadge source={service.source} />
                 </div>
                 <h3>{service.name}</h3>
+                <div className="service-client-line">
+                  <span>Client</span>
+                  <strong>{clients.items.find((client) => client.id === service.client_id)?.full_name ?? 'General service'}</strong>
+                  <span className="service-date">{dateLabel(service.service_date)}</span>
+                </div>
                 <p>{service.description || 'No description provided.'}</p>
                 <div className="service-badges">
                   {service.cleaning_type && <span className="category-badge">{service.cleaning_type}</span>}
@@ -206,6 +222,17 @@ export function ServicesPage() {
           wide
         >
           <form className="form-grid" onSubmit={(event) => void save(event)}>
+            <label className="field">
+              <span>Client</span>
+              <select value={form.clientId} onChange={(event) => setForm({ ...form, clientId: event.target.value })}>
+                <option value="">General service / no client</option>
+                {clients.items.map((client) => <option value={client.id} key={client.id}>{client.full_name}</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span>Service date</span>
+              <input type="date" value={form.serviceDate} onChange={(event) => setForm({ ...form, serviceDate: event.target.value })} required />
+            </label>
             <label className="field field-full">
               <span>Service name</span>
               <input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} required />

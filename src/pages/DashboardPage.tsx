@@ -75,8 +75,8 @@ const tooltipStyle = {
 export function DashboardPage() {
   const jobs = useCollection<Job>('jobs', 'job_date')
   const expenses = useCollection<Expense>('expenses', 'expense_date')
-  const clients = useCollection<Client>('clients', 'created_at')
-  const staff = useCollection<StaffMember>('staff', 'full_name', true)
+  const clients = useCollection<Client>('clients', 'client_date')
+  const staff = useCollection<StaffMember>('staff', 'start_date')
   const salaryPayments = useCollection<SalaryPayment>('salary_payments', 'payment_date')
   const syncRuns = useCollection<SyncRun>('sync_runs', 'ran_at')
 

@@ -52,7 +52,7 @@ const emptyPayment: PaymentForm = {
 }
 
 export function StaffPage() {
-  const staff = useCollection<StaffMember>('staff', 'full_name', true)
+  const staff = useCollection<StaffMember>('staff', 'start_date')
   const payments = useCollection<SalaryPayment>('salary_payments', 'payment_date')
   const [staffForm, setStaffForm] = useState<StaffForm>(emptyStaff)
   const [paymentForm, setPaymentForm] = useState<PaymentForm>(emptyPayment)

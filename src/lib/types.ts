@@ -14,6 +14,7 @@ export interface Client {
   property_type: string | null
   property_size: string | null
   notes: string | null
+  client_date: string
   source: RecordSource
   google_row_id: string | null
   created_at: string
@@ -21,6 +22,7 @@ export interface Client {
 
 export interface Service {
   id: string
+  client_id: string | null
   name: string
   description: string | null
   price: number
@@ -28,6 +30,7 @@ export interface Service {
   cleaning_type: string | null
   property_type: string | null
   property_size: string | null
+  service_date: string
   source: RecordSource
   google_row_id: string | null
   created_at: string
@@ -56,6 +59,7 @@ export interface Job {
 
 export interface Expense {
   id: string
+  client_id: string | null
   category: string
   amount: number
   expense_date: string

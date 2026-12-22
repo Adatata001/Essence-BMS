@@ -16,7 +16,6 @@ import {
 import { useAuth } from '../context/AuthContext'
 import { businessName } from '../lib/supabase'
 import { dateLabel, initials, todayInput } from '../lib/format'
-import { getBrandLogo } from '../lib/brand'
 import { useCollection } from '../lib/useCollection'
 
 interface SyncRun {
@@ -39,19 +38,12 @@ const navItems = [
 
 export function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [logo, setLogo] = useState(getBrandLogo)
   const { user, signOut } = useAuth()
   const syncRuns = useCollection<SyncRun>('sync_runs', 'ran_at')
   const latestSync = syncRuns.items[0]
   const [seenClientSyncId, setSeenClientSyncId] = useState(() => window.localStorage.getItem(lastSeenClientSyncKey))
   const location = useLocation()
   const navigate = useNavigate()
-
-  useEffect(() => {
-    const updateLogo = () => setLogo(getBrandLogo())
-    window.addEventListener('brand-logo-updated', updateLogo)
-    return () => window.removeEventListener('brand-logo-updated', updateLogo)
-  }, [])
 
   useEffect(() => {
     setSidebarOpen(false)
@@ -93,7 +85,7 @@ export function AppLayout() {
 
       <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
         <div className="sidebar-brand">
-          <img src={logo} alt="Essence Cleaning Services logo" />
+          <img src="/essence-mark.svg" alt="Essence Cleaning Services" />
           <div>
             <strong>Essence</strong>
             <span>Cleaning Services</span>

@@ -80,6 +80,10 @@ async function fetchSheet() {
   const id = extractSpreadsheetId(sheetUrl)
   let apiReadError = ''
 
+  if (!serviceAccountJson && !apiKey) {
+    apiReadError = 'Google Sheets API credentials are not configured on the website server. GitHub Actions credentials are separate; add GOOGLE_API_KEY for a public sheet or GOOGLE_SERVICE_ACCOUNT_JSON for a private sheet to Vercel.'
+  }
+
   if (id && (serviceAccountJson || apiKey)) {
     let auth = apiKey
     if (serviceAccountJson) {
@@ -131,6 +135,8 @@ async function fetchSheet() {
             tabs,
             range: currentRange,
             sourceTab: currentRange.split('!')[0].replace(/^'|'$/g, ''),
+            apiAccess: true,
+            apiAccessMessage: '',
           }
         } catch (error) {
           lastError = error
@@ -151,12 +157,20 @@ async function fetchSheet() {
       ? `${apiReadError} ${csvError} For a private spreadsheet, share it with a Google service account and configure GOOGLE_SERVICE_ACCOUNT_JSON.`
       : csvError)
   }
+  const csvText = await response.text()
+  if (/<(?:!doctype\s+html|html|head|body)\b/i.test(csvText.slice(0, 500))) {
+    throw new Error(apiReadError
+      ? `${apiReadError} The spreadsheet's public CSV export returned a Google sign-in page. Share it with the configured service account as a Viewer.`
+      : 'The spreadsheet returned a Google sign-in page instead of CSV. Share it publicly or configure GOOGLE_SERVICE_ACCOUNT_JSON for website sync.')
+  }
   return {
-    values: parseCsv(await response.text()),
+    values: parseCsv(csvText),
     title: 'Google Form responses',
     tabs: [],
     range: `gid ${gid || '0'}`,
     sourceTab: `gid ${gid || '0'}`,
+    apiAccess: false,
+    apiAccessMessage: apiReadError || 'The website used public CSV access. Google Sheets API credentials are needed to list tabs.',
   }
 }
 
@@ -317,8 +331,8 @@ async function upsertBy(supabase, sourceRows, table, matchFn, rowToPayload, idFi
   let upserted = 0
 
   for (const row of sourceRows) {
-    const payload = rowToPayload(row)
     const match = rows.find((candidate) => matchFn(candidate, row))
+    const payload = rowToPayload(row, match)
     if (match) {
       if (match.status && ['completed', 'rejected', 'paid'].includes(match.status) && table === 'jobs') {
         continue
@@ -369,7 +383,7 @@ export async function inspectGoogleSheet() {
     return { label, header: header || null }
   })
   const seenClients = new Set(records.filter((row) => row.name).map((row) => `${key(row.name)}|${key(row.phone)}`))
-  const seenServices = new Set(records.map((row) => `${key(row.serviceName)}|${key(row.cleaningType)}|${key(row.propertyType)}|${key(row.propertySize)}`))
+  const seenServices = new Set(records.map((row) => `${key(row.name)}|${key(row.phone)}|${key(row.serviceName)}|${key(row.cleaningType)}|${key(row.propertyType)}|${key(row.propertySize)}`))
   return {
     title: sheet.title,
     tabs: sheet.tabs,
@@ -377,6 +391,8 @@ export async function inspectGoogleSheet() {
     range: sheet.range,
     headers,
     mappings,
+    apiAccess: sheet.apiAccess,
+    apiAccessMessage: sheet.apiAccessMessage,
     rowsSeen: records.length,
     destinationCounts: { clients: seenClients.size, services: seenServices.size, jobs: records.length },
     records,
@@ -401,7 +417,7 @@ export async function syncRecords(records) {
       seenClients.add(clientIdentity)
       clientRows.push(record)
     }
-    const serviceIdentity = `${key(record.serviceName)}|${key(record.cleaningType)}|${key(record.propertyType)}|${key(record.propertySize)}`
+    const serviceIdentity = `${key(record.name)}|${key(record.phone)}|${key(record.serviceName)}|${key(record.cleaningType)}|${key(record.propertyType)}|${key(record.propertySize)}`
     if (record.serviceName && !seenServices.has(serviceIdentity)) {
       seenServices.add(serviceIdentity)
       serviceRows.push(record)
@@ -415,7 +431,7 @@ export async function syncRecords(records) {
     (candidate, row) =>
       candidate.google_row_id === row.rowId ||
       (key(candidate.full_name) === key(row.name) && key(candidate.phone) === key(row.phone)),
-    (row) => ({
+    (row, match) => ({
       full_name: row.name,
       phone: row.phone || null,
       email: row.email,
@@ -426,8 +442,17 @@ export async function syncRecords(records) {
       source: 'sheet',
       google_row_id: row.rowId,
       notes: row.notes,
+      client_date: match?.client_date || row.date,
     }),
   )
+
+  const { data: syncedClients, error: clientLookupError } = await supabase
+    .from('clients')
+    .select('id,full_name,phone,google_row_id')
+  if (clientLookupError) throw clientLookupError
+  const findClientId = (row) => syncedClients?.find((client) =>
+    key(client.full_name) === key(row.name) && key(client.phone) === key(row.phone),
+  )?.id ?? null
 
   upserted += await upsertBy(supabase,
     serviceRows,
@@ -437,14 +462,17 @@ export async function syncRecords(records) {
       (key(candidate.name) === key(row.serviceName) &&
         key(candidate.cleaning_type) === key(row.cleaningType) &&
         key(candidate.property_type) === key(row.propertyType) &&
-        key(candidate.property_size) === key(row.propertySize)),
+        key(candidate.property_size) === key(row.propertySize) &&
+        candidate.client_id === findClientId(row)),
     (row) => ({
+      client_id: findClientId(row),
       name: row.serviceName,
       description: row.notes,
       price: row.baseAmount,
       cleaning_type: row.cleaningType || null,
       property_type: row.propertyType,
       property_size: row.propertySize || null,
+      service_date: row.date,
       source: 'sheet',
       google_row_id: row.rowId,
     }),
@@ -455,10 +483,11 @@ export async function syncRecords(records) {
     'jobs',
     (candidate, row) =>
       candidate.google_row_id === row.rowId ||
-      (key(candidate.client_name) === key(row.name) &&
+      (candidate.client_id === findClientId(row) && key(candidate.client_name) === key(row.name) &&
         key(candidate.service_name) === key(row.serviceName) &&
         String(candidate.job_date) === row.date),
     (row) => ({
+      client_id: findClientId(row),
       client_name: row.name || 'Form respondent',
       service_name: row.serviceName,
       base_amount: row.baseAmount,
