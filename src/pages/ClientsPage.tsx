@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase'
 import { dateLabel, initials, todayInput } from '../lib/format'
 import { csvFilename, downloadCsv } from '../lib/csv'
 import { CLEANING_OPTIONS, PROPERTY_OPTIONS, normalizePropertyType, propertyLabel } from '../lib/cleaning'
-import { normalizeResidentialSize, RESIDENTIAL_SIZES } from '../lib/pricing'
+import { fixedResidentialPrice, normalizeResidentialSize, RESIDENTIAL_SIZES } from '../lib/pricing'
 import { PageHeader } from '../components/PageHeader'
 import { Modal } from '../components/Modal'
 import { EmptyState } from '../components/EmptyState'
@@ -134,18 +134,80 @@ export function ClientsPage() {
       notes: form.notes.trim() || null,
     }
 
-    const result = editingId
-      ? await supabase.from('clients').update(payload).eq('id', editingId)
-      : await supabase.from('clients').insert(payload)
+    if (editingId) {
+      const { error } = await supabase.from('clients').update(payload).eq('id', editingId)
+      setSaving(false)
+      if (error) {
+        setActionError(error.message)
+        return
+      }
+    } else {
+      const { data: createdClient, error: clientError } = await supabase
+        .from('clients')
+        .insert(payload)
+        .select('id')
+        .single()
+      if (clientError || !createdClient) {
+        setSaving(false)
+        setActionError(clientError?.message ?? 'The client could not be created.')
+        return
+      }
 
-    setSaving(false)
-    if (result.error) {
-      setActionError(result.error.message)
-      return
+      const servicePrice = fixedResidentialPrice(form.cleaningType, form.propertyType, form.propertySize) ?? 0
+      const { data: createdService, error: serviceError } = await supabase
+        .from('services')
+        .insert({
+          client_id: createdClient.id,
+          name: form.cleaningType || 'Cleaning service',
+          description: form.notes.trim() || null,
+          price: servicePrice,
+          cleaning_type: form.cleaningType || null,
+          property_type: form.propertyType || null,
+          property_size: form.propertyType === 'residential' ? form.propertySize || null : null,
+          service_date: form.clientDate,
+          source: 'manual',
+        })
+        .select('id')
+        .single()
+
+      if (serviceError || !createdService) {
+        await supabase.from('clients').delete().eq('id', createdClient.id)
+        setSaving(false)
+        setActionError(`Could not create the linked service and job: ${serviceError?.message ?? 'Service record was not returned.'}`)
+        return
+      }
+
+      const { error: jobError } = await supabase.from('jobs').insert({
+        client_id: createdClient.id,
+        client_name: payload.full_name,
+        service_id: createdService.id,
+        service_name: form.cleaningType || 'Cleaning service',
+        base_amount: servicePrice,
+        discount_type: 'none',
+        discount_value: 0,
+        discount_amount: 0,
+        amount: servicePrice,
+        job_date: form.clientDate,
+        status: 'pending',
+        cleaning_type: form.cleaningType || null,
+        property_type: form.propertyType || null,
+        property_size: form.propertyType === 'residential' ? form.propertySize || null : null,
+        notes: form.notes.trim() || null,
+      })
+
+      if (jobError) {
+        const { error: serviceCleanupError } = await supabase.from('services').delete().eq('id', createdService.id)
+        const { error: clientCleanupError } = await supabase.from('clients').delete().eq('id', createdClient.id)
+        setSaving(false)
+        const cleanupError = serviceCleanupError ?? clientCleanupError
+        setActionError(`Could not create the linked job: ${jobError.message}${cleanupError ? ` Cleanup also failed: ${cleanupError.message}` : ''}`)
+        return
+      }
     }
 
+    setSaving(false)
     setModalOpen(false)
-    await clients.refresh()
+    await Promise.all([clients.refresh(), services.refresh(), jobs.refresh()])
   }
 
   const remove = async (id: string) => {
@@ -294,7 +356,9 @@ export function ClientsPage() {
       {modalOpen && (
         <Modal
           title={editingId ? 'Edit client' : 'Add client'}
-          description="Add full details for customers who did not submit the form."
+          description={editingId
+            ? 'Update the client details.'
+            : 'A linked service and pending job will be created automatically. You can edit both from their pages.'}
           onClose={() => setModalOpen(false)}
           wide
         >
@@ -355,7 +419,7 @@ export function ClientsPage() {
             <div className="form-actions field-full">
               <button className="button button-secondary" type="button" onClick={() => setModalOpen(false)}>Cancel</button>
               <button className="button button-primary" type="submit" disabled={saving}>
-                {saving ? 'Saving...' : editingId ? 'Save changes' : 'Add client'}
+                {saving ? 'Saving...' : editingId ? 'Save changes' : 'Add client, service and job'}
               </button>
             </div>
           </form>

@@ -455,8 +455,8 @@ export function JobsPage() {
                     <td>
                       <div className="job-status-cell">
                         <span className={`status-badge status-${job.status}`}>{job.status}</span>
-                        <span className={`payment-state ${balanceDue(job) === 0 ? 'payment-state-paid' : amountPaid(job) > 0 ? 'payment-state-partial' : 'payment-state-unpaid'}`}>
-                          {balanceDue(job) === 0 ? 'Paid in full' : amountPaid(job) > 0 ? 'Part paid' : 'Unpaid'}
+                        <span className={`payment-state ${Number(job.amount) > 0 && balanceDue(job) === 0 ? 'payment-state-paid' : amountPaid(job) > 0 ? 'payment-state-partial' : 'payment-state-unpaid'}`}>
+                          {Number(job.amount) <= 0 ? 'Set price' : balanceDue(job) === 0 ? 'Paid in full' : amountPaid(job) > 0 ? 'Part paid' : 'Unpaid'}
                         </span>
                       </div>
                     </td>
