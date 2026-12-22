@@ -289,6 +289,9 @@ code {
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.4px;
+  line-height: 1;
+  text-align: center;
+  padding: 0;
 }
 
 .admin-email {
@@ -2569,4 +2572,138 @@ html[data-theme='light'] .auth-logo {
   border-radius: 50%;
   background: #0b2f5a;
   object-fit: contain;
+}
+
+.job-payment-cell,
+.job-status-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.job-payment-cell { font-size: 11px; }
+.job-payment-cell > span { color: var(--muted); }
+.job-payment-cell strong { font-size: 11px; }
+.payment-balance-due { color: var(--danger); }
+.payment-balance-clear { color: var(--success); }
+
+.payment-state {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.payment-state-paid { color: #17614e; background: #eaf8f1; }
+.payment-state-partial { color: #916209; background: #fff5db; }
+.payment-state-unpaid { color: #9d3a4f; background: #fff0f2; }
+
+.payment-summary-grid,
+.payment-dashboard-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.payment-summary-grid > div,
+.payment-dashboard-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 13px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #f7faff;
+}
+
+.payment-summary-grid span,
+.payment-dashboard-summary span {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.payment-summary-grid strong,
+.payment-dashboard-summary strong { font-size: 15px; }
+.payment-entry-form { margin-bottom: 4px; }
+
+.payment-entry-preview {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: #f7faff;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.payment-entry-preview strong { color: var(--ink); }
+.payment-entry-preview small { flex-basis: 100%; color: var(--danger); }
+.payment-entry-preview button { margin-left: auto; }
+
+.payment-history { margin-top: 22px; }
+.payment-history .card-header { margin-bottom: 12px; }
+.payment-history .card-header h3 { font-size: 14px; }
+.payment-history-list { display: flex; flex-direction: column; }
+
+.payment-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.payment-history-row:last-child { border-bottom: 0; }
+.payment-history-row > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.payment-history-row strong { font-size: 12px; }
+.payment-history-row span,
+.payment-history-row small { color: var(--muted); font-size: 10px; }
+
+.payment-dashboard-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
+.payment-job-counts { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 15px; }
+.payment-job-counts span { color: var(--muted); font-size: 10px; }
+.payment-job-counts strong { color: var(--ink); }
+.payment-method-list { display: flex; flex-direction: column; gap: 8px; }
+.payment-method-heading { margin-bottom: 2px; font-size: 11px; }
+
+.payment-method-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+}
+
+.payment-method-row > span { display: flex; flex-direction: column; gap: 2px; }
+.payment-method-row small { color: var(--muted); font-size: 9px; }
+
+html[data-theme='dark'] .payment-state-paid { color: #75d4ae; background: #153127; }
+html[data-theme='dark'] .payment-state-partial { color: #f4cc7b; background: #342b19; }
+html[data-theme='dark'] .payment-state-unpaid { color: #ff9dad; background: #351d27; }
+
+html[data-theme='dark'] .payment-summary-grid > div,
+html[data-theme='dark'] .payment-dashboard-summary > div,
+html[data-theme='dark'] .payment-entry-preview {
+  color: #c4d2e0;
+  border-color: var(--border);
+  background: #17263a;
+}
+
+html[data-theme='dark'] .payment-entry-preview strong,
+html[data-theme='dark'] .payment-job-counts strong { color: #e5edf7; }
+html[data-theme='dark'] .payment-history-row { border-color: var(--border); }
+
+@media (max-width: 700px) {
+  .payment-summary-grid { grid-template-columns: 1fr; }
+  .payment-entry-preview { align-items: flex-start; flex-direction: column; }
+  .payment-entry-preview button { margin-left: 0; }
 }

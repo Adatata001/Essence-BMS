@@ -195,6 +195,40 @@ function findValue(row, aliases) {
   return ''
 }
 
+const serviceDateAliases = [
+  'date for the service to be rendered',
+  'date for service to be rendered',
+  'date the service will be rendered',
+  'date the service was rendered',
+  'date you would like the service',
+  'date you would like to be serviced',
+  'date you want the service',
+  'preferred service date',
+  'scheduled service date',
+  'service date',
+  'date of service',
+  'service rendered date',
+  'date service rendered',
+  'date cleaning was done',
+  'date cleaning will be done',
+  'cleaning date',
+  'date to be serviced',
+  'service appointment date',
+  'appointment date',
+  'scheduled date',
+  'preferred date',
+  'job date',
+]
+
+function findServiceDate(row) {
+  const serviceDate = findValue(row, serviceDateAliases)
+  if (serviceDate) return serviceDate
+  const exactDateHeader = Object.keys(row).find((header) =>
+    normalize(header) === 'date' && String(row[header] ?? '').trim(),
+  )
+  return exactDateHeader ? String(row[exactDateHeader]).trim() : ''
+}
+
 function parseAmount(value) {
   if (!value) return 0
   const cleaned = String(value).replace(/[^\d.,-]/g, '')
@@ -307,7 +341,7 @@ export function mapRows(rows) {
       const notes = [additionalServices, otherDetails].filter(Boolean).join(' | ') || null
       return {
         rowId,
-        date: normalizeDate(findValue(record, ['date for service to be rendered', 'service date', 'appointment date', 'timestamp', 'submitted at', 'date submitted', 'date'])),
+        date: normalizeDate(findServiceDate(record)),
         name,
         phone,
         email: findValue(record, ['email address', 'email']) || null,
@@ -328,7 +362,7 @@ export function mapRows(rows) {
     .filter((item) => item.name || item.serviceName)
 }
 
-async function upsertBy(supabase, sourceRows, table, matchFn, rowToPayload, idField = 'id') {
+async function upsertBy(supabase, sourceRows, table, matchFn, rowToPayload, idField = 'id', preserveMatch = () => false) {
   const { data: existing, error } = await supabase.from(table).select('*')
   if (error) throw error
   const rows = existing ?? []
@@ -338,7 +372,18 @@ async function upsertBy(supabase, sourceRows, table, matchFn, rowToPayload, idFi
     const match = rows.find((candidate) => matchFn(candidate, row))
     const payload = rowToPayload(row, match)
     if (match) {
-      if (match.status && ['completed', 'rejected', 'paid'].includes(match.status) && table === 'jobs') {
+      if (preserveMatch(match)) {
+        const safeUpdates = {}
+        if (table === 'jobs') {
+          if (match.job_date !== payload.job_date) safeUpdates.job_date = payload.job_date
+          if (!match.service_id && payload.service_id) safeUpdates.service_id = payload.service_id
+        }
+        if (Object.keys(safeUpdates).length) {
+          const { error: linkError } = await supabase.from(table).update(safeUpdates).eq(idField, match[idField])
+          if (linkError) throw linkError
+          Object.assign(match, safeUpdates)
+          upserted += 1
+        }
         continue
       }
       const { error: updateError } = await supabase.from(table).update(payload).eq(idField, match[idField])
@@ -369,7 +414,7 @@ export async function inspectGoogleSheet() {
     ['Service', ['service required', 'service rendered', 'requested service', 'service name', 'cleaning service']],
     ['Amount', ['amount', 'quote', 'price', 'cost', 'fee', 'total']],
     ['Discount', ['discount percent', 'discount percentage', 'discount amount', 'discount given', 'discount']],
-    ['Date', ['date for service to be rendered', 'service date', 'appointment date', 'timestamp', 'submitted at', 'date submitted', 'date']],
+    ['Date', [...serviceDateAliases, 'date']],
     ['Email', ['email address', 'email']],
     ['Notes', ['any additional services', 'additional information', 'instructions', 'message', 'business size', 'details', 'notes']],
   ].map(([label, aliases]) => {
@@ -379,7 +424,8 @@ export async function inspectGoogleSheet() {
       return normalizedHeaders
         .filter(([header, normalized]) =>
           (normalized === normalizedAlias || normalized.includes(normalizedAlias)) &&
-          !(label === 'Address' && key(header).includes('email')),
+          !(label === 'Address' && key(header).includes('email')) &&
+          !(label === 'Date' && /(timestamp|submitted|submission)/.test(key(header))),
         )
         .map(([header]) => header)
     })
@@ -482,6 +528,25 @@ export async function syncRecords(records) {
     }),
   )
 
+  const { data: syncedServices, error: serviceLookupError } = await supabase
+    .from('services')
+    .select('id,name,client_id,cleaning_type,property_type,property_size,google_row_id')
+  if (serviceLookupError) throw serviceLookupError
+  const findServiceId = (row) => syncedServices?.find((service) =>
+    service.google_row_id === row.rowId ||
+    (key(service.name) === key(row.serviceName) &&
+      key(service.cleaning_type) === key(row.cleaningType) &&
+      key(service.property_type) === key(row.propertyType) &&
+      key(service.property_size) === key(row.propertySize) &&
+      service.client_id === findClientId(row)),
+  )?.id ?? null
+
+  const { data: jobsWithPayments, error: paymentLookupError } = await supabase
+    .from('job_payments')
+    .select('job_id')
+  if (paymentLookupError) throw paymentLookupError
+  const jobIdsWithPayments = new Set((jobsWithPayments ?? []).map((payment) => payment.job_id))
+
   upserted += await upsertBy(supabase,
     records,
     'jobs',
@@ -493,6 +558,7 @@ export async function syncRecords(records) {
     (row) => ({
       client_id: findClientId(row),
       client_name: row.name || 'Form respondent',
+      service_id: findServiceId(row),
       service_name: row.serviceName,
       base_amount: row.baseAmount,
       discount_type: row.discountType,
@@ -507,6 +573,9 @@ export async function syncRecords(records) {
       notes: row.notes,
       google_row_id: row.rowId,
     }),
+    'id',
+    (match) =>
+      ['completed', 'rejected', 'paid'].includes(match.status) || jobIdsWithPayments.has(match.id),
   )
 
   const { error } = await supabase.from('sync_runs').insert({

@@ -57,6 +57,18 @@ export interface Job {
   created_at: string
 }
 
+export type JobPaymentMethod = 'Cash' | 'Bank transfer' | 'POS' | 'Online' | 'Other'
+
+export interface JobPayment {
+  id: string
+  job_id: string
+  amount: number
+  payment_date: string
+  payment_method: JobPaymentMethod
+  notes: string | null
+  created_at: string
+}
+
 export interface Expense {
   id: string
   client_id: string | null

@@ -12,7 +12,8 @@ import { Modal } from '../components/Modal'
 import { EmptyState } from '../components/EmptyState'
 import { Loader } from '../components/Loader'
 import { SourceBadge } from '../components/SourceBadge'
-import type { Client, PropertyType, Service } from '../lib/types'
+import { renderedServiceDate } from '../lib/serviceDates'
+import type { Client, Job, PropertyType, Service } from '../lib/types'
 
 interface ServiceForm {
   clientId: string
@@ -41,6 +42,7 @@ const emptyForm: ServiceForm = {
 export function ServicesPage() {
   const services = useCollection<Service>('services', 'service_date')
   const clients = useCollection<Client>('clients', 'full_name', true)
+  const jobs = useCollection<Job>('jobs', 'job_date')
   const [query, setQuery] = useState('')
   const [form, setForm] = useState<ServiceForm>(emptyForm)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -48,15 +50,21 @@ export function ServicesPage() {
   const [saving, setSaving] = useState(false)
   const [actionError, setActionError] = useState('')
 
+  const renderedDateByService = useMemo(() => {
+    return new Map(services.items.map((service) => [service.id, renderedServiceDate(service, jobs.items)]))
+  }, [jobs.items, services.items])
+
   const filtered = useMemo(() => {
     const search = query.trim().toLowerCase()
-    if (!search) return services.items
-    return services.items.filter((service) =>
-      `${service.name} ${service.description ?? ''} ${service.cleaning_type ?? ''} ${propertyLabel(service.property_type)} ${clients.items.find((client) => client.id === service.client_id)?.full_name ?? ''}`
-        .toLowerCase()
-        .includes(search),
-    )
-  }, [clients.items, query, services.items])
+    return services.items
+      .filter((service) => !search ||
+        `${service.name} ${service.description ?? ''} ${service.cleaning_type ?? ''} ${propertyLabel(service.property_type)} ${clients.items.find((client) => client.id === service.client_id)?.full_name ?? ''}`
+          .toLowerCase()
+          .includes(search))
+      .sort((first, second) =>
+        (renderedDateByService.get(second.id) ?? '').localeCompare(renderedDateByService.get(first.id) ?? ''),
+      )
+  }, [clients.items, query, renderedDateByService, services.items])
 
   const openAdd = () => {
     setForm(emptyForm)
@@ -75,7 +83,7 @@ export function ServicesPage() {
       cleaningType: service.cleaning_type || 'Standard Cleaning',
       propertyType: normalizePropertyType(service.property_type ?? ''),
       propertySize: normalizeResidentialSize(service.property_size),
-      serviceDate: service.service_date,
+      serviceDate: renderedDateByService.get(service.id) ?? service.service_date,
     })
     setEditingId(service.id)
     setActionError('')
@@ -119,9 +127,9 @@ export function ServicesPage() {
 
   const exportCsv = () => {
     downloadCsv(csvFilename('essence-services'), [
-      ['Date', 'Client', 'Service', 'Cleaning Type', 'Property Type', 'Property Size', 'Price', 'Duration', 'Description', 'Source'],
+      ['Date service was rendered', 'Client', 'Service', 'Cleaning Type', 'Property Type', 'Property Size', 'Price', 'Duration', 'Description', 'Source'],
       ...filtered.map((service) => [
-        service.service_date,
+        renderedDateByService.get(service.id) ?? service.service_date,
         clients.items.find((client) => client.id === service.client_id)?.full_name ?? '',
         service.name,
         service.cleaning_type ?? '',
@@ -139,7 +147,7 @@ export function ServicesPage() {
     <div className="page-stack">
       <PageHeader
         title="Services"
-        description="See each cleaning service by client and service date."
+        description="Services are ordered by the date the cleaning was carried out."
         action={
           <>
             <button className="button button-export" type="button" onClick={exportCsv}>
@@ -152,7 +160,7 @@ export function ServicesPage() {
         }
       />
 
-      {(services.error || actionError) && <div className="alert alert-warning">{actionError || services.error}</div>}
+      {(services.error || jobs.error || actionError) && <div className="alert alert-warning">{actionError || services.error || jobs.error}</div>}
 
       <section className="card">
         <div className="table-toolbar">
@@ -163,7 +171,7 @@ export function ServicesPage() {
           <span className="count-chip">{filtered.length} services</span>
         </div>
 
-        {services.loading ? (
+        {services.loading || jobs.loading ? (
           <Loader label="Loading services" />
         ) : filtered.length === 0 ? (
           <EmptyState
@@ -184,7 +192,7 @@ export function ServicesPage() {
                 <div className="service-client-line">
                   <span>Client</span>
                   <strong>{clients.items.find((client) => client.id === service.client_id)?.full_name ?? 'General service'}</strong>
-                  <span className="service-date">{dateLabel(service.service_date)}</span>
+                  <span className="service-date">{dateLabel(renderedDateByService.get(service.id) ?? service.service_date)}</span>
                 </div>
                 <p>{service.description || 'No description provided.'}</p>
                 <div className="service-badges">
@@ -230,7 +238,7 @@ export function ServicesPage() {
               </select>
             </label>
             <label className="field">
-              <span>Service date</span>
+              <span>Date service was rendered</span>
               <input type="date" value={form.serviceDate} onChange={(event) => setForm({ ...form, serviceDate: event.target.value })} required />
             </label>
             <label className="field field-full">

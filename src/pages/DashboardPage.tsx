@@ -33,7 +33,7 @@ import { compactMoney, dateLabel, dateTimeLabel, money } from '../lib/format'
 import { csvFilename, downloadCsv } from '../lib/csv'
 import { Loader } from '../components/Loader'
 import { StatCard } from '../components/StatCard'
-import type { Client, Expense, Job, JobStatus, SalaryPayment, StaffMember } from '../lib/types'
+import type { Client, Expense, Job, JobPayment, JobStatus, SalaryPayment, StaffMember } from '../lib/types'
 import { getTheme } from '../lib/theme'
 
 type Activity = {
@@ -84,19 +84,26 @@ export function DashboardPage() {
     borderColor: darkTheme ? '#34465c' : '#dfe8e6',
   }
   const jobs = useCollection<Job>('jobs', 'job_date')
+  const payments = useCollection<JobPayment>('job_payments', 'payment_date')
   const expenses = useCollection<Expense>('expenses', 'expense_date')
   const clients = useCollection<Client>('clients', 'client_date')
   const staff = useCollection<StaffMember>('staff', 'start_date')
   const salaryPayments = useCollection<SalaryPayment>('salary_payments', 'payment_date')
   const syncRuns = useCollection<SyncRun>('sync_runs', 'ran_at')
 
+  const paidByJob = useMemo(() => {
+    const totals = new Map<string, number>()
+    payments.items.forEach((payment) => {
+      totals.set(payment.job_id, (totals.get(payment.job_id) ?? 0) + Number(payment.amount))
+    })
+    return totals
+  }, [payments.items])
+
   const summary = useMemo(() => {
-    const revenue = jobs.items
-      .filter((job) => job.status === 'paid' || job.status === 'completed')
-      .reduce((total, job) => total + Number(job.amount), 0)
+    const revenue = payments.items.reduce((total, payment) => total + Number(payment.amount), 0)
     const outstanding = jobs.items
-      .filter((job) => job.status === 'pending')
-      .reduce((total, job) => total + Number(job.amount), 0)
+      .filter((job) => job.status !== 'rejected')
+      .reduce((total, job) => total + Math.max(0, Number(job.amount) - (paidByJob.get(job.id) ?? 0)), 0)
     const operatingExpenses = expenses.items.reduce((total, item) => total + Number(item.amount), 0)
     const payroll = salaryPayments.items.reduce((total, item) => total + Number(item.amount), 0)
     const totalExpenses = operatingExpenses + payroll
@@ -124,6 +131,16 @@ export function DashboardPage() {
       payroll,
       totalExpenses,
       netProfit: revenue - totalExpenses,
+      paidInFullJobs: jobs.items.filter((job) => Number(job.amount) > 0 && (paidByJob.get(job.id) ?? 0) >= Number(job.amount) - 0.009).length,
+      partPaidJobs: jobs.items.filter((job) => (paidByJob.get(job.id) ?? 0) > 0 && (paidByJob.get(job.id) ?? 0) < Number(job.amount) - 0.009).length,
+      unpaidJobs: jobs.items.filter((job) => job.status !== 'rejected' && (paidByJob.get(job.id) ?? 0) <= 0 && Number(job.amount) > 0).length,
+      paymentMethods: [...payments.items.reduce((totals, payment) => {
+        const current = totals.get(payment.payment_method) ?? { amount: 0, count: 0 }
+        totals.set(payment.payment_method, { amount: current.amount + Number(payment.amount), count: current.count + 1 })
+        return totals
+      }, new Map<string, { amount: number; count: number }>())]
+        .map(([method, totals]) => ({ method, ...totals }))
+        .sort((first, second) => second.amount - first.amount),
       totalCustomers: names.size,
       recurring: [...jobCounts.values()].filter((count) => count > 1).length,
       jobsThisMonth: jobs.items.filter((job) => job.job_date?.startsWith(currentMonth)).length,
@@ -131,18 +148,21 @@ export function DashboardPage() {
       office: jobs.items.filter((job) => (job.property_type ?? '').toLowerCase() === 'office').length,
       commercial: jobs.items.filter((job) => (job.property_type ?? '').toLowerCase() === 'commercial').length,
     }
-  }, [clients.items, expenses.items, jobs.items, salaryPayments.items])
+  }, [clients.items, expenses.items, jobs.items, paidByJob, payments.items, salaryPayments.items])
 
   const activity = useMemo<Activity[]>(() => {
     const staffNames = new Map(staff.items.map((member) => [member.id, member.full_name]))
-    const jobActivity: Activity[] = jobs.items.map((job) => ({
-      id: job.id,
-      title: job.client_name,
-      subtitle: `${job.service_name} - ${job.status}`,
-      amount: Number(job.amount),
-      date: job.job_date,
-      type: 'income',
-    }))
+    const paymentActivity: Activity[] = payments.items.map((payment) => {
+      const job = jobs.items.find((candidate) => candidate.id === payment.job_id)
+      return {
+        id: payment.id,
+        title: job?.client_name ?? 'Client payment',
+        subtitle: `${job?.service_name ?? 'Job payment'} · ${payment.payment_method}`,
+        amount: Number(payment.amount),
+        date: payment.payment_date,
+        type: 'income',
+      }
+    })
     const expenseActivity: Activity[] = expenses.items.map((item) => ({
       id: item.id,
       title: item.category,
@@ -160,10 +180,10 @@ export function DashboardPage() {
       type: 'payroll',
     }))
 
-    return [...jobActivity, ...expenseActivity, ...payrollActivity]
+    return [...paymentActivity, ...expenseActivity, ...payrollActivity]
       .sort((a, b) => b.date.localeCompare(a.date))
       .slice(0, 6)
-  }, [expenses.items, jobs.items, salaryPayments.items, staff.items])
+  }, [expenses.items, jobs.items, payments.items, salaryPayments.items, staff.items])
 
   const months = useMemo(() => {
     const result: string[] = []
@@ -182,9 +202,9 @@ export function DashboardPage() {
       const [year, monthNumber] = month.split('-').map(Number)
       const label = monthLabel.format(new Date(year, monthNumber - 1, 1))
       const monthJobs = jobs.items.filter((job) => job.job_date?.startsWith(month))
-      const income = monthJobs
-        .filter((job) => job.status === 'paid' || job.status === 'completed')
-        .reduce((total, job) => total + Number(job.amount), 0)
+      const income = payments.items
+        .filter((payment) => payment.payment_date?.startsWith(month))
+        .reduce((total, payment) => total + Number(payment.amount), 0)
       const cost =
         expenses.items
           .filter((item) => item.expense_date?.startsWith(month))
@@ -194,7 +214,7 @@ export function DashboardPage() {
           .reduce((total, item) => total + Number(item.amount), 0)
       return { month, label, income, cost, count: monthJobs.length }
     })
-  }, [expenses.items, jobs.items, months, salaryPayments.items])
+  }, [expenses.items, jobs.items, months, payments.items, salaryPayments.items])
 
   const statusData = useMemo(
     () =>
@@ -208,16 +228,17 @@ export function DashboardPage() {
 
   const topServices = useMemo(() => {
     const totals = new Map<string, number>()
-    jobs.items
-      .filter((job) => job.status === 'paid' || job.status === 'completed')
-      .forEach((job) => {
-        totals.set(job.service_name, (totals.get(job.service_name) ?? 0) + Number(job.amount))
-      })
+    payments.items.forEach((payment) => {
+      const job = jobs.items.find((candidate) => candidate.id === payment.job_id)
+      if (job) {
+        totals.set(job.service_name, (totals.get(job.service_name) ?? 0) + Number(payment.amount))
+      }
+    })
     return [...totals.entries()]
       .map(([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value)
       .slice(0, 5)
-  }, [jobs.items])
+  }, [jobs.items, payments.items])
 
   const customerSpark = useMemo(
     () =>
@@ -243,7 +264,10 @@ export function DashboardPage() {
       ['Salary payments', summary.payroll],
       ['Total expenses', summary.totalExpenses],
       ['Net profit', summary.netProfit],
-      ['Outstanding pending amount', summary.outstanding],
+      ['Outstanding job balance', summary.outstanding],
+      ['Fully paid jobs', summary.paidInFullJobs],
+      ['Part-paid jobs', summary.partPaidJobs],
+      ['Unpaid jobs', summary.unpaidJobs],
       ['Total customers', summary.totalCustomers],
       ['Recurring customers', summary.recurring],
       ['Jobs this month', summary.jobsThisMonth],
@@ -254,11 +278,11 @@ export function DashboardPage() {
   }
 
   const loading =
-    jobs.loading || expenses.loading || clients.loading || staff.loading || salaryPayments.loading
+    jobs.loading || payments.loading || expenses.loading || clients.loading || staff.loading || salaryPayments.loading
 
   if (loading) return <Loader label="Building your dashboard" />
 
-  const errors = [jobs.error, expenses.error, clients.error, staff.error, salaryPayments.error].filter(
+  const errors = [jobs.error, payments.error, expenses.error, clients.error, staff.error, salaryPayments.error].filter(
     (value): value is string => Boolean(value),
   )
 
@@ -282,12 +306,12 @@ export function DashboardPage() {
       </div>
 
       <div className="stat-grid stat-grid-six">
-        <StatCard label="Revenue received" value={money(summary.revenue)} hint="Paid and completed jobs" icon={<TrendingUp size={20} />} tone="teal" spark={chart.map((point) => point.income)} />
+        <StatCard label="Payments received" value={money(summary.revenue)} hint="Recorded client payments" icon={<TrendingUp size={20} />} tone="teal" spark={chart.map((point) => point.income)} />
         <StatCard label="Total expenses" value={money(summary.totalExpenses)} hint={`${money(summary.operatingExpenses)} running + ${money(summary.payroll)} salaries`} icon={<TrendingDown size={20} />} tone="rose" spark={chart.map((point) => point.cost)} />
         <StatCard label="Net profit" value={money(summary.netProfit)} hint={summary.netProfit >= 0 ? 'Healthy margin' : 'Costs exceed revenue'} icon={<Wallet size={20} />} tone="blue" spark={chart.map((point) => point.income - point.cost)} />
         <StatCard label="Total customers" value={String(summary.totalCustomers)} hint="Manual and synced records" icon={<Users size={20} />} tone="purple" spark={customerSpark} />
         <StatCard label="Recurring customers" value={String(summary.recurring)} hint="More than one recorded job" icon={<Repeat2 size={20} />} tone="amber" spark={chart.map((point) => point.count)} />
-        <StatCard label="Jobs this month" value={String(summary.jobsThisMonth)} hint={`${money(summary.outstanding)} still pending`} icon={<Briefcase size={20} />} tone="teal" spark={chart.map((point) => point.count)} />
+        <StatCard label="Jobs this month" value={String(summary.jobsThisMonth)} hint={`${money(summary.outstanding)} balance due`} icon={<Briefcase size={20} />} tone="teal" spark={chart.map((point) => point.count)} />
       </div>
 
       <section className="dashboard-hero">
@@ -431,7 +455,7 @@ export function DashboardPage() {
           <div className="card-header">
             <div>
               <h3>Google Form sync</h3>
-              <p>Runs daily at 6:00 PM or whenever you start a manual sync</p>
+              <p>Runs daily at 12:00 PM WAT or whenever you start a manual sync</p>
             </div>
             <Link to="/settings" className="button button-ghost button-sm">Check sheet</Link>
           </div>
@@ -453,6 +477,36 @@ export function DashboardPage() {
           )}
         </section>
 
+        <section className="card payment-dashboard-card">
+          <div className="card-header">
+            <div>
+              <h3>Client payments</h3>
+              <p>Received amounts and what is still outstanding</p>
+            </div>
+            <Link to="/jobs" className="button button-ghost button-sm">View jobs</Link>
+          </div>
+          <div className="payment-dashboard-summary">
+            <div><span>Received</span><strong>{money(summary.revenue)}</strong></div>
+            <div><span>Balance due</span><strong>{money(summary.outstanding)}</strong></div>
+          </div>
+          <div className="payment-job-counts">
+            <span><strong>{summary.paidInFullJobs}</strong> paid in full</span>
+            <span><strong>{summary.partPaidJobs}</strong> part paid</span>
+            <span><strong>{summary.unpaidJobs}</strong> unpaid</span>
+          </div>
+          <div className="payment-method-list">
+            <strong className="payment-method-heading">Payments by method</strong>
+            {summary.paymentMethods.length === 0 ? (
+              <span className="muted">No payments recorded yet.</span>
+            ) : summary.paymentMethods.map((method) => (
+              <div className="payment-method-row" key={method.method}>
+                <span>{method.method} <small>{method.count} {method.count === 1 ? 'payment' : 'payments'}</small></span>
+                <strong>{money(method.amount)}</strong>
+              </div>
+            ))}
+          </div>
+        </section>
+
         <section className="card">
           <div className="card-header">
             <div>
@@ -464,7 +518,7 @@ export function DashboardPage() {
             <div><span>Pending jobs</span><strong>{statusData[0].value}</strong></div>
             <div><span>Completed jobs</span><strong>{statusData[1].value}</strong></div>
             <div><span>Rejected jobs</span><strong>{statusData[2].value}</strong></div>
-            <div><span>Paid jobs</span><strong>{statusData[3].value}</strong></div>
+            <div><span>Paid in full</span><strong>{summary.paidInFullJobs}</strong></div>
             <div><span>Residential jobs</span><strong>{summary.residential}</strong></div>
             <div><span>Office jobs</span><strong>{summary.office}</strong></div>
           </div>
