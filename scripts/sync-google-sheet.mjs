@@ -7,7 +7,11 @@ config()
 
 const sheetUrl = process.env.GOOGLE_SHEET_URL
 const apiKey = process.env.GOOGLE_API_KEY
-const serviceAccountJson = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim() || ''
+const serviceAccountJson = (
+  process.env.GOOGLE_SERVICE_ACCOUNT_JSON ||
+  process.env.GOOGLE_ACCOUNT_SERVICE_JSON ||
+  ''
+).trim()
 const range = process.env.GOOGLE_RESPONSES_RANGE?.trim() || 'Form Responses 1!A:Z'
 const gid = process.env.GOOGLE_RESPONSES_GID?.trim() || ''
 

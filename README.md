@@ -44,7 +44,7 @@ Single-admin business management system for Google Form responses, clients, serv
    - `SUPABASE_URL` (or use the existing `VITE_SUPABASE_URL`)
    - `SUPABASE_SERVICE_ROLE_KEY`
    - `GOOGLE_SHEET_URL`
-   - `GOOGLE_SERVICE_ACCOUNT_JSON` or `GOOGLE_API_KEY`, depending on sheet access
+   - `GOOGLE_SERVICE_ACCOUNT_JSON` or `GOOGLE_API_KEY`, depending on sheet access (`GOOGLE_ACCOUNT_SERVICE_JSON` is also accepted for existing Vercel deployments)
    - `GOOGLE_RESPONSES_RANGE`, default `Form Responses 1!A:Z`
    - `GOOGLE_RESPONSES_GID` for public CSV access without Google API credentials
 
