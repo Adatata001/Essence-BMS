@@ -34,6 +34,7 @@ import { csvFilename, downloadCsv } from '../lib/csv'
 import { Loader } from '../components/Loader'
 import { StatCard } from '../components/StatCard'
 import type { Client, Expense, Job, JobStatus, SalaryPayment, StaffMember } from '../lib/types'
+import { getTheme } from '../lib/theme'
 
 type Activity = {
   id: string
@@ -73,6 +74,15 @@ const tooltipStyle = {
 }
 
 export function DashboardPage() {
+  const darkTheme = getTheme() === 'dark'
+  const chartTextColor = darkTheme ? '#b7c8da' : '#66788a'
+  const chartGridColor = darkTheme ? '#34465c' : '#dbe7f3'
+  const chartTooltipStyle = {
+    ...tooltipStyle,
+    color: darkTheme ? '#e5edf7' : '#102033',
+    backgroundColor: darkTheme ? '#111d2c' : '#ffffff',
+    borderColor: darkTheme ? '#34465c' : '#dfe8e6',
+  }
   const jobs = useCollection<Job>('jobs', 'job_date')
   const expenses = useCollection<Expense>('expenses', 'expense_date')
   const clients = useCollection<Client>('clients', 'client_date')
@@ -308,10 +318,10 @@ export function DashboardPage() {
                     <stop offset="95%" stopColor="#e11d48" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 6" vertical={false} stroke="#dbe7f3" />
-                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: '#66788a', fontSize: 11 }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#66788a', fontSize: 11 }} tickFormatter={(value: number | string) => compactMoney(Number(value))} />
-                <Tooltip formatter={(value) => money(Number(value))} contentStyle={tooltipStyle} labelStyle={{ color: '#102033', fontWeight: 700 }} />
+                <CartesianGrid strokeDasharray="3 6" vertical={false} stroke={chartGridColor} />
+                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: chartTextColor, fontSize: 11 }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: chartTextColor, fontSize: 11 }} tickFormatter={(value: number | string) => compactMoney(Number(value))} />
+                <Tooltip formatter={(value) => money(Number(value))} contentStyle={chartTooltipStyle} labelStyle={{ color: darkTheme ? '#e5edf7' : '#102033', fontWeight: 700 }} />
                 <Area type="monotone" dataKey="income" stroke="#3b8eea" strokeWidth={3} fill="url(#incomeGradient)" activeDot={{ r: 5, strokeWidth: 2, stroke: '#ffffff' }} />
                 <Area type="monotone" dataKey="cost" stroke="#e11d48" strokeWidth={3} fill="url(#costGradient)" activeDot={{ r: 5, strokeWidth: 2, stroke: '#ffffff' }} />
               </AreaChart>
@@ -332,7 +342,7 @@ export function DashboardPage() {
                 <Pie data={statusData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={58} outerRadius={88} paddingAngle={5} cornerRadius={7}>
                   {statusData.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
                 </Pie>
-                <Tooltip contentStyle={tooltipStyle} />
+                <Tooltip contentStyle={chartTooltipStyle} />
               </PieChart>
             </ResponsiveContainer>
             <div className="donut-center">
@@ -371,10 +381,10 @@ export function DashboardPage() {
                       <stop offset="100%" stopColor="#93c5fd" />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid horizontal={false} stroke="#eaf0f6" />
-                  <XAxis type="number" axisLine={false} tickLine={false} tick={{ fill: '#66788a', fontSize: 10 }} tickFormatter={(value: number | string) => compactMoney(Number(value))} />
-                  <YAxis type="category" dataKey="name" width={122} axisLine={false} tickLine={false} tick={{ fill: '#2a415c', fontSize: 11 }} />
-                  <Tooltip formatter={(value) => money(Number(value))} contentStyle={tooltipStyle} />
+                  <CartesianGrid horizontal={false} stroke={chartGridColor} />
+                  <XAxis type="number" axisLine={false} tickLine={false} tick={{ fill: chartTextColor, fontSize: 10 }} tickFormatter={(value: number | string) => compactMoney(Number(value))} />
+                  <YAxis type="category" dataKey="name" width={122} axisLine={false} tickLine={false} tick={{ fill: chartTextColor, fontSize: 11 }} />
+                  <Tooltip formatter={(value) => money(Number(value))} contentStyle={chartTooltipStyle} />
                   <Bar dataKey="value" fill="url(#serviceGradient)" radius={[0, 8, 8, 0]} barSize={18} />
                 </BarChart>
               </ResponsiveContainer>

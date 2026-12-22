@@ -2393,3 +2393,180 @@ html[data-theme='dark'] .auth-footnote { color: var(--muted); }
   .settings-navigation { align-items: stretch; flex-direction: column; gap: 10px; }
   .settings-navigation .field { width: 100%; }
 }
+
+.nav-settings-toggle {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav-settings-chevron {
+  margin-left: auto;
+  transition: transform 0.2s ease;
+}
+
+.nav-settings-chevron-open { transform: rotate(180deg); }
+
+.nav-settings-submenu {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: -2px 0 6px;
+}
+
+.nav-settings-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 35px;
+  padding: 7px 10px 7px 42px;
+  border-radius: 9px;
+  color: #c6d8ee;
+  text-decoration: none;
+  font-size: 11px;
+  line-height: 1.2;
+  transition: background 0.2s, color 0.2s;
+}
+
+.nav-settings-item:hover,
+.nav-settings-item-active {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+html[data-theme='dark'] {
+  --muted: #b5c5d6;
+}
+
+html[data-theme='dark'] .app-main :is(
+  .page-header p,
+  .stat-label,
+  .stat-hint,
+  .chart-legend,
+  .chart-group,
+  .donut-center span,
+  .donut-legend span,
+  .response-footer,
+  .activity-info span,
+  .activity-amount span,
+  .mini-empty,
+  .sheet-summary div > span:last-child,
+  .snapshot-grid span,
+  .inline-summary span,
+  .data-table th,
+  .person-cell span,
+  .contact-cell span,
+  .address-cell,
+  .muted,
+  .muted-value,
+  .property-size-label,
+  .staff-details span,
+  .service-card p,
+  .service-meta span,
+  .settings-note,
+  .profile-summary-item div > span,
+  .theme-option small,
+  .sync-overview > div > span,
+  .sync-destinations > div > span,
+  .sync-tabs > span:first-child,
+  .sync-mapping-heading span,
+  .sync-mapping-grid span,
+  .pricing-table thead th,
+  .field-hint
+) {
+  color: #b9cadd;
+}
+
+html[data-theme='dark'] .app-main .eyebrow,
+html[data-theme='dark'] .app-main .text-link,
+html[data-theme='dark'] .app-main .count-chip,
+html[data-theme='dark'] .app-main .category-badge {
+  color: #a9d2ff;
+}
+
+html[data-theme='dark'] .hero-chart .card-header p,
+html[data-theme='dark'] .hero-chart .chart-legend,
+html[data-theme='dark'] .hero-donut .card-header p {
+  color: #b9cadd;
+}
+
+html[data-theme='dark'] .chart {
+  color: #c4d2e0;
+  background: linear-gradient(180deg, #17263a, #111d2c);
+}
+
+html[data-theme='dark'] .chart-group { color: #b9cadd; }
+html[data-theme='dark'] .response-row,
+html[data-theme='dark'] .activity-row { border-color: #293a4f; }
+
+html[data-theme='dark'] .stat-blue .stat-icon,
+html[data-theme='dark'] .stat-purple .stat-icon,
+html[data-theme='dark'] .activity-payroll,
+html[data-theme='dark'] .property-business {
+  color: #d1bcff;
+  background: #30284a;
+}
+
+html[data-theme='dark'] .stat-amber .stat-icon {
+  color: #f7d58b;
+  background: #3a301d;
+}
+
+html[data-theme='dark'] .source-sheet,
+html[data-theme='dark'] .status-completed,
+html[data-theme='dark'] .category-badge,
+html[data-theme='dark'] .property-residential {
+  color: #a9d2ff;
+  background: #17334c;
+}
+
+html[data-theme='dark'] .status-pending {
+  color: #f4cc7b;
+  background: #342b19;
+}
+
+html[data-theme='dark'] .status-paid {
+  color: #75d4ae;
+  background: #153127;
+}
+
+html[data-theme='dark'] .status-rejected {
+  color: #ff9dad;
+  background: #351d27;
+}
+
+html[data-theme='dark'] .icon-button {
+  color: #c7d6e6;
+  border-color: #34465c;
+  background: #152235;
+}
+
+html[data-theme='dark'] .icon-button:hover { background: #20354d; }
+html[data-theme='dark'] .icon-button-danger { color: #ff9dad; }
+html[data-theme='dark'] .icon-button-success { color: #75d4ae; }
+html[data-theme='dark'] .icon-button-primary { color: #a9d2ff; }
+
+html[data-theme='dark'] .hero-chart,
+html[data-theme='dark'] .hero-donut {
+  border-color: #34465c;
+  background: #111d2c;
+}
+
+html[data-theme='dark'] .sync-run-success { color: #75d4ae; }
+html[data-theme='dark'] .sync-run-error { color: #ff9dad; }
+
+html[data-theme='dark'] .auth-logo {
+  padding: 6px;
+  border-radius: 50%;
+  background: #0b2f5a;
+  object-fit: contain;
+}
+
+html[data-theme='light'] .auth-logo {
+  padding: 6px;
+  border-radius: 50%;
+  background: #0b2f5a;
+  object-fit: contain;
+}

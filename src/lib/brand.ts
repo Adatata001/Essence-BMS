@@ -1,8 +1,7 @@
-const LOGO_KEY = 'essence-brand-logo'
 const DEFAULT_LOGO = '/essicon.png'
 
 export function getBrandLogo(): string {
-  return localStorage.getItem(LOGO_KEY) || DEFAULT_LOGO
+  return DEFAULT_LOGO
 }
 
 export function applyFavicon(): void {
@@ -17,16 +16,4 @@ export function applyFavicon(): void {
     : logo.endsWith('.svg')
       ? 'image/svg+xml'
       : 'image/jpeg'
-}
-
-export function saveBrandLogo(dataUrl: string): void {
-  localStorage.setItem(LOGO_KEY, dataUrl)
-  applyFavicon()
-  window.dispatchEvent(new Event('brand-logo-updated'))
-}
-
-export function clearBrandLogo(): void {
-  localStorage.removeItem(LOGO_KEY)
-  applyFavicon()
-  window.dispatchEvent(new Event('brand-logo-updated'))
 }

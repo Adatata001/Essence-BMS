@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   ArrowDownToLine,
   Building2,
@@ -53,19 +54,17 @@ interface SyncRun {
 
 type SettingsSection = 'profile' | 'security' | 'sync' | 'pricing' | 'appearance'
 
-const settingsSections: Array<{ id: SettingsSection; label: string; description: string }> = [
-  { id: 'profile', label: 'Business profile', description: 'Workspace details and regional preferences.' },
-  { id: 'security', label: 'Security', description: 'Administrator access and password recovery.' },
-  { id: 'sync', label: 'Google Sheet sync', description: 'Check columns, review sync history, and import form responses.' },
-  { id: 'pricing', label: 'Service pricing', description: 'Residential fixed prices and office quotation guidance.' },
-  { id: 'appearance', label: 'Appearance', description: 'Choose the workspace colour theme.' },
-]
+const settingsSections: SettingsSection[] = ['profile', 'security', 'sync', 'pricing', 'appearance']
 
 export function SettingsPage() {
   const { requestPasswordReset } = useAuth()
   const syncRuns = useCollection<SyncRun>('sync_runs', 'ran_at')
   const latestSync = syncRuns.items[0]
-  const [section, setSection] = useState<SettingsSection>('sync')
+  const [searchParams] = useSearchParams()
+  const requestedSection = searchParams.get('section')
+  const section: SettingsSection = settingsSections.includes(requestedSection as SettingsSection)
+    ? requestedSection as SettingsSection
+    : 'sync'
   const [theme, setTheme] = useState<Theme>(getTheme)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -88,7 +87,10 @@ export function SettingsPage() {
       if (!result) throw new Error('The sync endpoint did not return a response. Check the Vercel server function deployment and retry.')
       if (!response.ok) throw new Error(result.error || 'The sheet request failed.')
       setSheetCheck(result)
-      if (method === 'POST') {
+      if (method === 'GET') {
+        if (result.apiAccess) setMessage('Google Sheets access check completed.')
+        else setError(result.apiAccessMessage || 'Google Sheets API access is unavailable.')
+      } else {
         await syncRuns.refresh()
         window.dispatchEvent(new Event('google-sheet-synced'))
         const counts = result.result
@@ -119,7 +121,6 @@ export function SettingsPage() {
   }
 
   const canSync = Boolean(sheetCheck && sheetCheck.rowsSeen > 0 && sheetCheck.mappings.some((mapping) => mapping.label === 'Client name' && mapping.header))
-  const activeSection = settingsSections.find((item) => item.id === section) ?? settingsSections[0]
 
   return (
     <div className="page-stack">
@@ -127,19 +128,6 @@ export function SettingsPage() {
 
       {message && <div className="alert alert-success"><CheckCircle2 size={17} /> {message}</div>}
       {error && <div className="alert alert-error"><XCircle size={17} /> {error}</div>}
-
-      <section className="settings-navigation card">
-        <label className="field">
-          <span>Settings area</span>
-          <select value={section} onChange={(event) => setSection(event.target.value as SettingsSection)}>
-            {settingsSections.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}
-          </select>
-        </label>
-        <div className="settings-navigation-copy">
-          <strong>{activeSection.label}</strong>
-          <span>{activeSection.description}</span>
-        </div>
-      </section>
 
       {section === 'profile' && (
         <section className="card settings-card settings-detail-card">
@@ -191,49 +179,6 @@ export function SettingsPage() {
             <strong>{dateTimeLabel(latestSync?.ran_at)}</strong>
             {latestSync && <span className={`sync-run-state sync-run-${latestSync.status}`}>{latestSync.status}</span>}
           </div>
-          <p className="settings-note sync-credential-note">The website and GitHub Actions use separate server environments. For tab access, Vercel needs <code>GOOGLE_API_KEY</code> for a public sheet, or <code>GOOGLE_SERVICE_ACCOUNT_JSON</code> for a private sheet shared with that account as a Viewer.</p>
-          {sheetCheck ? (
-            <div className="sync-inspection">
-              {!sheetCheck.apiAccess && <div className="alert alert-warning"><XCircle size={17} /> {sheetCheck.apiAccessMessage}</div>}
-              <div className="sync-overview">
-                <div><span>Spreadsheet</span><strong>{sheetCheck.title}</strong></div>
-                <div><span>Source tab</span><strong>{sheetCheck.sourceTab}</strong></div>
-                <div><span>Response rows</span><strong>{sheetCheck.rowsSeen}</strong></div>
-                <div><span>Checked at</span><strong>{dateTimeLabel(sheetCheck.checkedAt)}</strong></div>
-              </div>
-              <div className="sync-destinations">
-                <div><span>Clients</span><strong>{sheetCheck.destinationCounts.clients}</strong></div>
-                <div><span>Services</span><strong>{sheetCheck.destinationCounts.services}</strong></div>
-                <div><span>Jobs</span><strong>{sheetCheck.destinationCounts.jobs}</strong></div>
-              </div>
-              {sheetCheck.tabs.length > 0 ? (
-                <div className="sync-tabs">
-                  <span>Available sheet tabs</span>
-                  {sheetCheck.tabs.map((tab) => (
-                    <span className={`sync-tab ${tab.title === sheetCheck.sourceTab ? 'sync-tab-active' : ''}`} key={tab.gid || tab.title}>
-                      {tab.title}{tab.title === sheetCheck.sourceTab ? ' - selected' : ''}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <div className="settings-empty-note"><FileSpreadsheet size={17} /> Tab names are available after the website has Google Sheets API access.</div>
-              )}
-              <div className="sync-mapping">
-                <div className="sync-mapping-heading"><strong>Column mapping</strong><span>Unmatched fields stay blank or use safe defaults.</span></div>
-                <div className="sync-mapping-grid">
-                  {sheetCheck.mappings.map((mapping) => (
-                    <div key={mapping.label}>
-                      <span>{mapping.label}</span>
-                      <strong title={mapping.header || undefined} className={mapping.header ? 'mapping-found' : 'mapping-missing'}>{mapping.header || 'Not found'}</strong>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              {!canSync && <div className="alert alert-warning">Add a name column and at least one response row before syncing.</div>}
-            </div>
-          ) : (
-            <div className="settings-empty-note"><FileSpreadsheet size={17} /> Run a check to see the sheet tabs, detected columns, and number of records for each app section.</div>
-          )}
         </section>
       )}
 

@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
+  ChevronDown,
+  CircleDollarSign,
+  FileSpreadsheet,
+  Moon,
+  ShieldCheck,
+  UserRound,
   Briefcase,
   Calendar,
   CreditCard,
@@ -33,7 +39,14 @@ const navItems = [
   { to: '/jobs', label: 'Jobs', icon: Briefcase },
   { to: '/expenses', label: 'Expenses', icon: CreditCard },
   { to: '/staff', label: 'Staff', icon: UserCog },
-  { to: '/settings', label: 'Settings', icon: Settings },
+]
+
+const settingsItems = [
+  { section: 'profile', label: 'Business profile', icon: UserRound },
+  { section: 'security', label: 'Security', icon: ShieldCheck },
+  { section: 'sync', label: 'Google Sheet sync', icon: FileSpreadsheet },
+  { section: 'pricing', label: 'Service pricing', icon: CircleDollarSign },
+  { section: 'appearance', label: 'Appearance', icon: Moon },
 ]
 
 export function AppLayout() {
@@ -44,9 +57,15 @@ export function AppLayout() {
   const [seenClientSyncId, setSeenClientSyncId] = useState(() => window.localStorage.getItem(lastSeenClientSyncKey))
   const location = useLocation()
   const navigate = useNavigate()
+  const [settingsExpanded, setSettingsExpanded] = useState(location.pathname.startsWith('/settings'))
 
   useEffect(() => {
     setSidebarOpen(false)
+  }, [location.pathname, location.search])
+
+  useEffect(() => {
+    if (location.pathname.startsWith('/settings')) setSettingsExpanded(true)
+    else setSettingsExpanded(false)
   }, [location.pathname])
 
   useEffect(() => {
@@ -56,7 +75,9 @@ export function AppLayout() {
   }, [syncRuns.refresh])
 
   const currentLabel =
-    navItems.find((item) => location.pathname.startsWith(item.to))?.label ?? 'Overview'
+    navItems.find((item) => location.pathname.startsWith(item.to))?.label
+    ?? (location.pathname.startsWith('/settings') ? 'Settings' : 'Overview')
+  const selectedSettingsSection = new URLSearchParams(location.search).get('section') ?? 'sync'
   const clientSyncCount = latestSync?.status === 'success' && latestSync.id !== seenClientSyncId
     ? Number(latestSync.clients_upserted) || 0
     : 0
@@ -85,7 +106,7 @@ export function AppLayout() {
 
       <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
         <div className="sidebar-brand">
-          <img src="/essence-mark.svg" alt="Essence Cleaning Services" />
+          <img src="/essicon.png" alt="Essence Cleaning Services" />
           <div>
             <strong>Essence</strong>
             <span>Cleaning Services</span>
@@ -118,6 +139,37 @@ export function AppLayout() {
               )}
             </NavLink>
           ))}
+          <button
+            className={`nav-item nav-settings-toggle ${location.pathname.startsWith('/settings') ? 'nav-item-active' : ''}`}
+            type="button"
+            aria-expanded={settingsExpanded}
+            onClick={() => {
+              if (!location.pathname.startsWith('/settings')) {
+                navigate('/settings?section=sync')
+                setSettingsExpanded(true)
+              } else {
+                setSettingsExpanded((expanded) => !expanded)
+              }
+            }}
+          >
+            <Settings size={19} />
+            <span className="nav-item-label">Settings</span>
+            <ChevronDown size={16} className={`nav-settings-chevron ${settingsExpanded ? 'nav-settings-chevron-open' : ''}`} />
+          </button>
+          {settingsExpanded && (
+            <div className="nav-settings-submenu">
+              {settingsItems.map(({ section, label, icon: Icon }) => (
+                <NavLink
+                  key={section}
+                  to={`/settings?section=${section}`}
+                  className={({ isActive }) => `nav-settings-item ${isActive && selectedSettingsSection === section ? 'nav-settings-item-active' : ''}`}
+                >
+                  <Icon size={15} />
+                  <span>{label}</span>
+                </NavLink>
+              ))}
+            </div>
+          )}
         </nav>
 
         <div className="sidebar-bottom">

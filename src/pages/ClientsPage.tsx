@@ -12,7 +12,7 @@ import { Modal } from '../components/Modal'
 import { EmptyState } from '../components/EmptyState'
 import { Loader } from '../components/Loader'
 import { SourceBadge } from '../components/SourceBadge'
-import type { Client, PropertyType, RecordSource } from '../lib/types'
+import type { Client, Job, PropertyType, RecordSource, Service } from '../lib/types'
 
 interface ClientRow {
   id: string
@@ -54,6 +54,8 @@ const emptyForm: ClientForm = {
 
 export function ClientsPage() {
   const clients = useCollection<Client>('clients', 'client_date')
+  const jobs = useCollection<Job>('jobs', 'job_date')
+  const services = useCollection<Service>('services', 'service_date')
   const [query, setQuery] = useState('')
   const [form, setForm] = useState<ClientForm>(emptyForm)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -63,20 +65,28 @@ export function ClientsPage() {
 
   const rows = useMemo<ClientRow[]>(
     () =>
-      clients.items.map((client) => ({
-        id: client.id,
-        full_name: client.full_name,
-        phone: client.phone ?? '',
-        email: client.email ?? '',
-        address: client.address ?? '',
-        clientDate: client.client_date,
-        cleaningType: client.cleaning_type ?? '',
-        propertyType: client.property_type ?? '',
-        propertySize: client.property_size ?? '',
-        notes: client.notes ?? '',
-        source: client.source,
-      })),
-    [clients.items],
+      clients.items.map((client) => {
+        const relatedDates = [
+          ...jobs.items
+            .filter((job) => job.client_id === client.id && (job.status === 'completed' || job.status === 'paid'))
+            .map((job) => job.job_date),
+          ...services.items.filter((service) => service.client_id === client.id).map((service) => service.service_date),
+        ].filter(Boolean).sort()
+        return {
+          id: client.id,
+          full_name: client.full_name,
+          phone: client.phone ?? '',
+          email: client.email ?? '',
+          address: client.address ?? '',
+          clientDate: relatedDates[relatedDates.length - 1] ?? client.client_date,
+          cleaningType: client.cleaning_type ?? '',
+          propertyType: client.property_type ?? '',
+          propertySize: client.property_size ?? '',
+          notes: client.notes ?? '',
+          source: client.source,
+        }
+      }).sort((first, second) => second.clientDate.localeCompare(first.clientDate)),
+    [clients.items, jobs.items, services.items],
   )
 
   const filtered = useMemo(() => {
@@ -177,7 +187,7 @@ export function ClientsPage() {
     <div className="page-stack">
       <PageHeader
         title="Clients"
-        description="Synced sheet records and manual clients in one list."
+        description="Clients are ordered by their latest service date or completed job date."
         action={
           <>
             <button className="button button-export" type="button" onClick={exportCsv}>
@@ -224,7 +234,7 @@ export function ClientsPage() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Date</th>
+                  <th>Service date</th>
                   <th>Client</th>
                   <th>Contact</th>
                   <th>Address</th>
@@ -305,7 +315,7 @@ export function ClientsPage() {
               <input value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} required />
             </label>
             <label className="field">
-              <span>Client date</span>
+              <span>Service date</span>
               <input type="date" value={form.clientDate} onChange={(event) => setForm({ ...form, clientDate: event.target.value })} required />
             </label>
             <label className="field field-full">
