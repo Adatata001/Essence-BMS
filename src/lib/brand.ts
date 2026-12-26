@@ -1,4 +1,5 @@
 const DEFAULT_LOGO = '/essicon.png'
+const DEFAULT_FAVICON = '/favicon.svg?v=blue'
 
 export function getBrandLogo(): string {
   return DEFAULT_LOGO
@@ -7,13 +8,12 @@ export function getBrandLogo(): string {
 export function applyFavicon(): void {
   const link = document.getElementById('app-favicon') as HTMLLinkElement | null
   if (!link) return
-  const logo = getBrandLogo()
+  const logo = DEFAULT_FAVICON
+  const path = logo.split('?')[0]
   link.href = logo
-  link.type = logo.startsWith('data:image/png')
+  link.type = logo.startsWith('data:image/png') || path.endsWith('.png')
     ? 'image/png'
-    : logo.endsWith('.png')
-      ? 'image/png'
-    : logo.endsWith('.svg')
+    : path.endsWith('.svg')
       ? 'image/svg+xml'
       : 'image/jpeg'
 }

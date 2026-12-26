@@ -18,6 +18,7 @@ import { dateLabel, money, todayInput } from '../lib/format'
 import { csvFilename, downloadCsv } from '../lib/csv'
 import { CLEANING_OPTIONS, PROPERTY_OPTIONS, normalizePropertyType, propertyLabel } from '../lib/cleaning'
 import { fixedResidentialPrice, normalizeResidentialSize, RESIDENTIAL_SIZES } from '../lib/pricing'
+import { useResidentialPricing } from '../context/PricingContext'
 import { calculateDiscount } from '../lib/discount'
 import { PageHeader } from '../components/PageHeader'
 import { Modal } from '../components/Modal'
@@ -79,6 +80,7 @@ const emptyPaymentForm: PaymentForm = {
 const paymentMethods: JobPaymentMethod[] = ['Bank transfer', 'Cash', 'POS', 'Online', 'Other']
 
 export function JobsPage() {
+  const { prices } = useResidentialPricing()
   const jobs = useCollection<Job>('jobs', 'job_date')
   const clients = useCollection<Client>('clients', 'full_name', true)
   const services = useCollection<Service>('services', 'name', true)
@@ -189,7 +191,7 @@ export function JobsPage() {
     event.preventDefault()
     setSaving(true)
     setActionError('')
-    const fixedPrice = fixedResidentialPrice(form.cleaningType, form.propertyType, form.propertySize)
+    const fixedPrice = fixedResidentialPrice(form.cleaningType, form.propertyType, form.propertySize, prices)
     const price = calculateDiscount(fixedPrice ?? (Number(form.amount) || 0), form.discountType, Number(form.discountValue) || 0)
     const existingPayments = editingId ? paidByJob.get(editingId) ?? 0 : 0
     if (existingPayments > price.amount + 0.009) {
@@ -327,7 +329,7 @@ export function JobsPage() {
     .reduce((total, job) => total + balanceDue(job), 0)
   const partPaid = jobs.items.filter((job) => amountPaid(job) > 0 && balanceDue(job) > 0).length
   const rejected = jobs.items.filter((job) => job.status === 'rejected').length
-  const fixedPrice = fixedResidentialPrice(form.cleaningType, form.propertyType, form.propertySize)
+  const fixedPrice = fixedResidentialPrice(form.cleaningType, form.propertyType, form.propertySize, prices)
   const priceBreakdown = calculateDiscount(fixedPrice ?? (Number(form.amount) || 0), form.discountType, Number(form.discountValue) || 0)
   const enteredPaymentValue = Number(paymentForm.value) || 0
   const paymentPreview = paymentJob
@@ -508,7 +510,7 @@ export function JobsPage() {
                     propertyType: selected?.propertyType || form.propertyType,
                     propertySize: selected?.propertySize || form.propertySize,
                     amount: selected?.propertyType === 'residential'
-                      ? String(fixedResidentialPrice(selected.cleaningType || form.cleaningType, selected.propertyType, selected.propertySize) ?? '')
+                      ? String(fixedResidentialPrice(selected.cleaningType || form.cleaningType, selected.propertyType, selected.propertySize, prices) ?? '')
                       : form.amount,
                   })
                 }}
@@ -538,7 +540,7 @@ export function JobsPage() {
                     propertySize: selected?.propertySize || form.propertySize,
                     amount: selected
                       ? selected.propertyType === 'residential'
-                        ? String(fixedResidentialPrice(selected.cleaningType || form.cleaningType, selected.propertyType, selected.propertySize) ?? '')
+                        ? String(fixedResidentialPrice(selected.cleaningType || form.cleaningType, selected.propertyType, selected.propertySize, prices) ?? '')
                         : String(selected.price)
                       : form.amount,
                   })
@@ -560,7 +562,7 @@ export function JobsPage() {
               <span>Cleaning type</span>
               <select value={form.cleaningType} onChange={(event) => {
                 const cleaningType = event.target.value
-                const price = fixedResidentialPrice(cleaningType, form.propertyType, form.propertySize)
+                const price = fixedResidentialPrice(cleaningType, form.propertyType, form.propertySize, prices)
                 setForm({ ...form, cleaningType, amount: price === null ? form.amount : String(price) })
               }}>
                 {CLEANING_OPTIONS.map((option) => <option value={option} key={option}>{option}</option>)}
@@ -571,7 +573,7 @@ export function JobsPage() {
               <select value={form.propertyType} onChange={(event) => {
                 const propertyType = event.target.value as '' | PropertyType
                 const propertySize = propertyType === 'residential' ? form.propertySize : ''
-                const price = fixedResidentialPrice(form.cleaningType, propertyType, propertySize)
+                const price = fixedResidentialPrice(form.cleaningType, propertyType, propertySize, prices)
                 setForm({ ...form, propertyType, propertySize, amount: price === null ? '' : String(price) })
               }} required>
                 <option value="">Select one</option>
@@ -583,7 +585,7 @@ export function JobsPage() {
                 <span>Property size</span>
                 <select value={form.propertySize} onChange={(event) => {
                   const propertySize = event.target.value
-                  const price = fixedResidentialPrice(form.cleaningType, form.propertyType, propertySize)
+                  const price = fixedResidentialPrice(form.cleaningType, form.propertyType, propertySize, prices)
                   setForm({ ...form, propertySize, amount: price === null ? '' : String(price) })
                 }} required>
                   <option value="">Select property size</option>

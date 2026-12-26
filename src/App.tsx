@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
+import { PricingProvider } from './context/PricingContext'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { PublicOnlyRoute } from './components/PublicOnlyRoute'
 import { AppLayout } from './components/AppLayout'
@@ -31,7 +32,7 @@ export function App() {
             <Route path="/reset-password" element={<ResetPasswordPage />} />
 
             <Route element={<ProtectedRoute />}>
-              <Route element={<AppLayout />}>
+              <Route element={<PricingProvider><AppLayout /></PricingProvider>}>
                 <Route path="dashboard" element={<DashboardPage />} />
                 <Route path="clients" element={<ClientsPage />} />
                 <Route path="services" element={<ServicesPage />} />

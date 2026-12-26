@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   ArrowDownToLine,
@@ -18,8 +18,9 @@ import {
 import { useAuth } from '../context/AuthContext'
 import { adminEmail, businessName, currencyCode, supabase } from '../lib/supabase'
 import { useCollection } from '../lib/useCollection'
-import { RESIDENTIAL_PRICES, RESIDENTIAL_SIZES } from '../lib/pricing'
-import { dateTimeLabel, money } from '../lib/format'
+import { RESIDENTIAL_SIZES, type ResidentialPrices, type ResidentialSize } from '../lib/pricing'
+import { useResidentialPricing } from '../context/PricingContext'
+import { dateTimeLabel } from '../lib/format'
 import { getTheme, applyTheme, type Theme } from '../lib/theme'
 import { PageHeader } from '../components/PageHeader'
 
@@ -58,6 +59,7 @@ const settingsSections: SettingsSection[] = ['profile', 'security', 'sync', 'pri
 
 export function SettingsPage() {
   const { requestPasswordReset } = useAuth()
+  const { prices, loading: pricingLoading, error: pricingError, savePrices } = useResidentialPricing()
   const syncRuns = useCollection<SyncRun>('sync_runs', 'ran_at')
   const latestSync = syncRuns.items[0]
   const [searchParams] = useSearchParams()
@@ -71,6 +73,10 @@ export function SettingsPage() {
   const [sending, setSending] = useState(false)
   const [syncBusy, setSyncBusy] = useState<'check' | 'sync' | ''>('')
   const [sheetCheck, setSheetCheck] = useState<SheetCheck | null>(null)
+  const [draftPrices, setDraftPrices] = useState<ResidentialPrices>(prices)
+  const [savingPrices, setSavingPrices] = useState(false)
+
+  useEffect(() => setDraftPrices(prices), [prices])
 
   const callSyncApi = async (method: 'GET' | 'POST') => {
     setSyncBusy(method === 'GET' ? 'check' : 'sync')
@@ -118,6 +124,28 @@ export function SettingsPage() {
     } finally {
       setSending(false)
     }
+  }
+
+  const savePricing = async () => {
+    setSavingPrices(true)
+    setError('')
+    setMessage('')
+    try {
+      await savePrices(draftPrices)
+      setMessage('Residential service prices updated.')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Unable to save residential service prices.')
+    } finally {
+      setSavingPrices(false)
+    }
+  }
+
+  const updatePrice = (cleaningType: keyof ResidentialPrices, size: ResidentialSize, value: string) => {
+    const amount = value === '' ? 0 : Number(value)
+    setDraftPrices((current) => ({
+      ...current,
+      [cleaningType]: { ...current[cleaningType], [size]: Number.isFinite(amount) ? Math.max(0, amount) : 0 },
+    }))
   }
 
   const canSync = Boolean(sheetCheck && sheetCheck.rowsSeen > 0 && sheetCheck.mappings.some((mapping) => mapping.label === 'Client name' && mapping.header))
@@ -179,6 +207,7 @@ export function SettingsPage() {
             <strong>{dateTimeLabel(latestSync?.ran_at)}</strong>
             {latestSync && <span className={`sync-run-state sync-run-${latestSync.status}`}>{latestSync.status}</span>}
           </div>
+          <p className="settings-note">Manual syncs also update the Last sync time.</p>
         </section>
       )}
 
@@ -186,7 +215,11 @@ export function SettingsPage() {
         <section className="card settings-card settings-detail-card">
           <div className="card-header">
             <div><h3><CircleDollarSign size={18} /> Residential fixed prices</h3><p>These rates fill the amount on residential jobs and services.</p></div>
+            <button className="button button-primary button-sm" type="button" onClick={() => void savePricing()} disabled={savingPrices || pricingLoading || Boolean(pricingError)}>
+              <CheckCircle2 size={15} /> {savingPrices ? 'Saving prices...' : 'Save prices'}
+            </button>
           </div>
+          {pricingError && <div className="alert alert-error">Saved pricing is unavailable. Apply the business settings migration, then reload this page. {pricingError}</div>}
           <div className="pricing-table-wrap">
             <table className="pricing-table">
               <thead><tr><th>Property size</th><th>Standard</th><th>Deep</th><th>Move in/out</th></tr></thead>
@@ -194,9 +227,9 @@ export function SettingsPage() {
                 {RESIDENTIAL_SIZES.map((size) => (
                   <tr key={size}>
                     <th>{size}</th>
-                    <td>{money(RESIDENTIAL_PRICES['Standard Cleaning'][size])}</td>
-                    <td>{money(RESIDENTIAL_PRICES['Deep Cleaning'][size])}</td>
-                    <td>{money(RESIDENTIAL_PRICES['Move-in / Move-out Cleaning'][size])}</td>
+                    <td><input aria-label={`Standard Cleaning, ${size}`} className="pricing-input" type="number" min="0" step="1000" value={draftPrices['Standard Cleaning'][size]} onChange={(event) => updatePrice('Standard Cleaning', size, event.target.value)} /></td>
+                    <td><input aria-label={`Deep Cleaning, ${size}`} className="pricing-input" type="number" min="0" step="1000" value={draftPrices['Deep Cleaning'][size]} onChange={(event) => updatePrice('Deep Cleaning', size, event.target.value)} /></td>
+                    <td><input aria-label={`Move-in / Move-out Cleaning, ${size}`} className="pricing-input" type="number" min="0" step="1000" value={draftPrices['Move-in / Move-out Cleaning'][size]} onChange={(event) => updatePrice('Move-in / Move-out Cleaning', size, event.target.value)} /></td>
                   </tr>
                 ))}
               </tbody>

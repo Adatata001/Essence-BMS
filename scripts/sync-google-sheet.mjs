@@ -12,6 +12,7 @@ const serviceAccountJson = (
   process.env.GOOGLE_ACCOUNT_SERVICE_JSON ||
   ''
 ).trim()
+const serviceAccountJsonBase64 = process.env.GOOGLE_SERVICE_ACCOUNT_JSON_BASE64?.trim() || ''
 const range = process.env.GOOGLE_RESPONSES_RANGE?.trim() || 'Form Responses 1!A:Z'
 const gid = process.env.GOOGLE_RESPONSES_GID?.trim() || ''
 
@@ -44,6 +45,40 @@ function qualifiedRange(value, fallbackTab) {
     ? rawTab
     : `'${rawTab.replace(/'/g, "''")}'`
   return `${quotedTab}!${cells}`
+}
+
+function serviceAccountCredentials() {
+  if (!serviceAccountJson && !serviceAccountJsonBase64) return null
+  const raw = serviceAccountJsonBase64
+    ? Buffer.from(serviceAccountJsonBase64, 'base64').toString('utf8')
+    : serviceAccountJson
+  let credentials
+  try {
+    credentials = JSON.parse(raw)
+    if (typeof credentials === 'string') credentials = JSON.parse(credentials)
+  } catch {
+    throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON must contain valid service-account JSON. You can also use GOOGLE_SERVICE_ACCOUNT_JSON_BASE64.')
+  }
+  if (!credentials?.client_email || !credentials?.private_key) {
+    throw new Error('The Google service-account JSON must include client_email and private_key.')
+  }
+  return {
+    ...credentials,
+    private_key: String(credentials.private_key).replace(/\\n/g, '\n').replace(/\r\n/g, '\n'),
+  }
+}
+
+function googleApiError(error) {
+  const status = typeof error === 'object' && error !== null && 'status' in error ? error.status : undefined
+  const responseMessage = typeof error === 'object' && error !== null && 'response' in error
+    ? error.response?.data?.error?.message
+    : ''
+  const detail = typeof responseMessage === 'string' && responseMessage.trim()
+    ? responseMessage.trim()
+    : error instanceof Error && error.message
+      ? error.message
+      : 'Google Sheets could not read the workbook.'
+  return { status, detail }
 }
 
 function parseCsv(text) {
@@ -83,23 +118,15 @@ async function fetchSheet() {
   if (!sheetUrl) throw new Error('GOOGLE_SHEET_URL is not configured on the server.')
   const id = extractSpreadsheetId(sheetUrl)
   let apiReadError = ''
+  const credentials = serviceAccountCredentials()
 
-  if (!serviceAccountJson && !apiKey) {
+  if (!credentials && !apiKey) {
     apiReadError = 'Google Sheets API credentials are not configured on the website server. GitHub Actions credentials are separate; add GOOGLE_API_KEY for a public sheet or GOOGLE_SERVICE_ACCOUNT_JSON for a private sheet to Vercel.'
   }
 
-  if (id && (serviceAccountJson || apiKey)) {
+  if (id && (credentials || apiKey)) {
     let auth = apiKey
-    if (serviceAccountJson) {
-      let credentials
-      try {
-        credentials = JSON.parse(serviceAccountJson)
-      } catch {
-        throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON must contain valid service-account JSON.')
-      }
-      if (!credentials.client_email || !credentials.private_key) {
-        throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON must include client_email and private_key.')
-      }
+    if (credentials) {
       auth = new google.auth.JWT({
         email: credentials.client_email,
         key: credentials.private_key,
@@ -122,8 +149,7 @@ async function fetchSheet() {
         tabs.find((tab) => /^form responses?/i.test(tab.title)) ?? tabs[0]
       const ranges = [
         qualifiedRange(range, selectedTab?.title ?? 'Form Responses 1'),
-        qualifiedRange('A:Z', 'Form Responses 1'),
-        qualifiedRange('A:Z', 'Sheet1'),
+        ...tabs.map((tab) => qualifiedRange('A:Z', tab.title)),
       ].filter((value, index, list) => list.indexOf(value) === index)
       let lastError
       for (const currentRange of ranges) {
@@ -149,8 +175,11 @@ async function fetchSheet() {
       if (lastError) throw lastError
       throw new Error('No response rows were found in the configured sheet tab.')
     } catch (error) {
-      const status = typeof error === 'object' && error !== null && 'status' in error ? error.status : undefined
-      apiReadError = status ? `Google Sheets API returned HTTP ${status}.` : 'Google Sheets API could not read the workbook.'
+      const { status, detail } = googleApiError(error)
+      if (credentials) {
+        throw new Error(`Google Sheets API access failed${status ? ` (HTTP ${status})` : ''}: ${detail} Share the spreadsheet with ${credentials.client_email} as a Viewer and confirm the Google Sheets API is enabled.`)
+      }
+      apiReadError = status ? `Google Sheets API returned HTTP ${status}: ${detail}` : `Google Sheets API could not read the workbook: ${detail}`
     }
   }
 
@@ -283,23 +312,49 @@ function normalizePropertySize(value) {
   return count ? `${bedroomWords[count] ?? count}-bedroom flat` : ''
 }
 
-const fixedPrices = {
+const defaultFixedPrices = {
   'Deep Cleaning': [35000, 40000, 50000, 80000, 120000, 150000, 180000, 210000],
   'Standard Cleaning': [15000, 20000, 30000, 60000, 90000, 120000, 150000, 180000],
   'Move-in / Move-out Cleaning': [40000, 45000, 55000, 85000, 125000, 155000, 185000, 215000],
 }
 const residentialSizes = ['Single room', 'Self-contain / Studio', '1-bedroom flat', '2-bedroom flat', '3-bedroom flat', '4-bedroom flat', '5-bedroom flat', '6-bedroom flat']
 
-function fixedResidentialPrice(cleaningType, propertySize) {
+function fixedResidentialPrice(cleaningType, propertySize, prices = defaultFixedPrices) {
   const sizeIndex = residentialSizes.indexOf(propertySize)
-  return sizeIndex < 0 ? 0 : fixedPrices[cleaningType]?.[sizeIndex] ?? 0
+  const configured = prices?.[cleaningType]
+  return sizeIndex < 0 ? 0 : Number(configured?.[sizeIndex] ?? configured?.[propertySize]) || 0
+}
+
+async function loadResidentialPrices() {
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!supabaseUrl || !serviceRoleKey) return defaultFixedPrices
+
+  const supabase = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  const { data, error } = await supabase
+    .from('business_settings')
+    .select('residential_prices')
+    .eq('id', 'default')
+    .maybeSingle()
+  if (error) throw new Error(`Could not load saved residential prices: ${error.message}`)
+  if (!data?.residential_prices) return defaultFixedPrices
+
+  return Object.fromEntries(Object.entries(defaultFixedPrices).map(([cleaningType, defaults]) => [
+    cleaningType,
+    residentialSizes.map((size, index) => {
+      const amount = Number(data.residential_prices?.[cleaningType]?.[size])
+      return Number.isFinite(amount) && amount >= 0 ? amount : defaults[index]
+    }),
+  ]))
 }
 
 function key(value) {
   return normalize(value)
 }
 
-export function mapRows(rows) {
+export function mapRows(rows, prices = defaultFixedPrices) {
   if (rows.length < 2) return []
   const headers = rows[0].map((cell) => String(cell ?? '').trim())
   return rows
@@ -326,7 +381,7 @@ export function mapRows(rows) {
       const phone = findValue(record, ['phone number', 'phone', 'mobile', 'whatsapp'])
       const rowId = String(index + 2)
       const quotedAmount = parseAmount(findValue(record, ['amount', 'quote', 'price', 'cost', 'fee', 'total']))
-      const fixedAmount = fixedResidentialPrice(cleaningType, propertySize)
+      const fixedAmount = fixedResidentialPrice(cleaningType, propertySize, prices)
       const baseAmount = fixedAmount || quotedAmount
       const percentField = findValue(record, ['discount percent', 'discount percentage'])
       const discountField = percentField || findValue(record, ['discount amount', 'discount given', 'discount'])
@@ -402,8 +457,9 @@ async function upsertBy(supabase, sourceRows, table, matchFn, rowToPayload, idFi
 
 export async function inspectGoogleSheet() {
   const sheet = await fetchSheet()
+  const residentialPrices = await loadResidentialPrices()
   const headers = (sheet.values[0] ?? []).map((cell) => String(cell ?? '').trim())
-  const records = mapRows(sheet.values)
+  const records = mapRows(sheet.values, residentialPrices)
   const mappings = [
     ['Client name', ['full name', 'client name', 'customer name', 'name']],
     ['Phone', ['phone number', 'phone', 'mobile', 'whatsapp']],

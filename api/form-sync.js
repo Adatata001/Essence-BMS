@@ -34,6 +34,8 @@ export default async function handler(request, response) {
       tabs: inspection.tabs,
       sourceTab: inspection.sourceTab,
       range: inspection.range,
+      apiAccess: inspection.apiAccess,
+      apiAccessMessage: inspection.apiAccessMessage,
       headers: inspection.headers,
       mappings: inspection.mappings,
       rowsSeen: inspection.rowsSeen,

@@ -189,9 +189,9 @@ export function DashboardPage() {
     const result: string[] = []
     const date = new Date()
     date.setDate(1)
-    for (let index = 5; index >= 0; index -= 1) {
-      const target = new Date(date.getFullYear(), date.getMonth() - index, 1)
-      result.push(target.toISOString().slice(0, 7))
+    for (let index = 0; index < 6; index += 1) {
+      const target = new Date(date.getFullYear(), date.getMonth() + index, 1)
+      result.push(`${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}`)
     }
     return result
   }, [])

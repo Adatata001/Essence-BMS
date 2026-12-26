@@ -13,6 +13,7 @@ import { EmptyState } from '../components/EmptyState'
 import { Loader } from '../components/Loader'
 import { SourceBadge } from '../components/SourceBadge'
 import { renderedServiceDate } from '../lib/serviceDates'
+import { useResidentialPricing } from '../context/PricingContext'
 import type { Client, Job, PropertyType, Service } from '../lib/types'
 
 interface ServiceForm {
@@ -40,6 +41,7 @@ const emptyForm: ServiceForm = {
 }
 
 export function ServicesPage() {
+  const { prices } = useResidentialPricing()
   const services = useCollection<Service>('services', 'service_date')
   const clients = useCollection<Client>('clients', 'full_name', true)
   const jobs = useCollection<Job>('jobs', 'job_date')
@@ -94,7 +96,7 @@ export function ServicesPage() {
     event.preventDefault()
     setSaving(true)
     setActionError('')
-    const fixedPrice = fixedResidentialPrice(form.cleaningType, form.propertyType, form.propertySize)
+    const fixedPrice = fixedResidentialPrice(form.cleaningType, form.propertyType, form.propertySize, prices)
     const payload = {
       client_id: form.clientId || null,
       name: form.name.trim(),
@@ -127,7 +129,7 @@ export function ServicesPage() {
 
   const exportCsv = () => {
     downloadCsv(csvFilename('essence-services'), [
-      ['Date service was rendered', 'Client', 'Service', 'Cleaning Type', 'Property Type', 'Property Size', 'Price', 'Duration', 'Description', 'Source'],
+      ['Date service was rendered', 'Client', 'Service', 'Cleaning Type', 'Property Type', 'Property Size', 'Price', 'Duration', 'Additional services', 'Source'],
       ...filtered.map((service) => [
         renderedDateByService.get(service.id) ?? service.service_date,
         clients.items.find((client) => client.id === service.client_id)?.full_name ?? '',
@@ -194,7 +196,7 @@ export function ServicesPage() {
                   <strong>{clients.items.find((client) => client.id === service.client_id)?.full_name ?? 'General service'}</strong>
                   <span className="service-date">{dateLabel(renderedDateByService.get(service.id) ?? service.service_date)}</span>
                 </div>
-                <p>{service.description || 'No description provided.'}</p>
+                <p>{service.description || 'No additional services recorded.'}</p>
                 <div className="service-badges">
                   {service.cleaning_type && <span className="category-badge">{service.cleaning_type}</span>}
                   {propertyLabel(service.property_type ?? '') && (
@@ -247,7 +249,7 @@ export function ServicesPage() {
             </label>
             <label className="field">
               <span>Price</span>
-              <input type="number" min="0" step="0.01" value={fixedResidentialPrice(form.cleaningType, form.propertyType, form.propertySize) ?? form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} readOnly={form.propertyType === 'residential'} required />
+              <input type="number" min="0" step="0.01" value={fixedResidentialPrice(form.cleaningType, form.propertyType, form.propertySize, prices) ?? form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} readOnly={form.propertyType === 'residential'} required />
             </label>
             <label className="field">
               <span>Duration</span>
@@ -255,7 +257,7 @@ export function ServicesPage() {
             </label>
             <label className="field">
               <span>Cleaning type</span>
-              <select value={form.cleaningType} onChange={(event) => setForm({ ...form, cleaningType: event.target.value, price: String(fixedResidentialPrice(event.target.value, form.propertyType, form.propertySize) ?? form.price) })}>
+              <select value={form.cleaningType} onChange={(event) => setForm({ ...form, cleaningType: event.target.value, price: String(fixedResidentialPrice(event.target.value, form.propertyType, form.propertySize, prices) ?? form.price) })}>
                 {CLEANING_OPTIONS.map((option) => <option value={option} key={option}>{option}</option>)}
               </select>
             </label>
@@ -263,7 +265,7 @@ export function ServicesPage() {
               <span>Property type</span>
               <select value={form.propertyType} onChange={(event) => {
                 const propertyType = event.target.value as '' | PropertyType
-                setForm({ ...form, propertyType, propertySize: propertyType === 'residential' ? form.propertySize : '', price: propertyType === 'residential' ? String(fixedResidentialPrice(form.cleaningType, propertyType, form.propertySize) ?? '') : '' })
+                setForm({ ...form, propertyType, propertySize: propertyType === 'residential' ? form.propertySize : '', price: propertyType === 'residential' ? String(fixedResidentialPrice(form.cleaningType, propertyType, form.propertySize, prices) ?? '') : '' })
               }} required>
                 <option value="">Select one</option>
                 {PROPERTY_OPTIONS.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
@@ -274,7 +276,7 @@ export function ServicesPage() {
                 <span>Property size</span>
                 <select value={form.propertySize} onChange={(event) => {
                   const propertySize = event.target.value
-                  const price = fixedResidentialPrice(form.cleaningType, form.propertyType, propertySize)
+                  const price = fixedResidentialPrice(form.cleaningType, form.propertyType, propertySize, prices)
                   setForm({ ...form, propertySize, price: price === null ? '' : String(price) })
                 }} required>
                   <option value="">Select property size</option>
@@ -283,7 +285,7 @@ export function ServicesPage() {
               </label>
             )}
             <label className="field field-full">
-              <span>Description</span>
+              <span>Additional services</span>
               <textarea rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
             </label>
             {actionError && <div className="alert alert-error field-full">{actionError}</div>}

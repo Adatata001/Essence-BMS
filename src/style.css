@@ -280,9 +280,8 @@ code {
   width: 32px;
   height: 32px;
   flex: 0 0 32px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: inline-grid;
+  place-items: center;
   border-radius: 50%;
   background: var(--teal-100);
   color: var(--teal-800);
@@ -292,6 +291,7 @@ code {
   line-height: 1;
   text-align: center;
   padding: 0;
+  box-sizing: border-box;
 }
 
 .admin-email {
@@ -1540,6 +1540,17 @@ code {
 
 .pricing-table tbody th { color: #274361; font-weight: 600; }
 .pricing-table tbody td { color: #173b5f; font-variant-numeric: tabular-nums; }
+.pricing-input {
+  width: 112px;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid #d6e1ec;
+  border-radius: 8px;
+  color: #173b5f;
+  background: #fff;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
 .pricing-table tr:last-child th,
 .pricing-table tr:last-child td { border-bottom: 0; }
 
@@ -2366,6 +2377,7 @@ html[data-theme='dark'] .pricing-table tbody th,
 html[data-theme='dark'] .pricing-table tbody td,
 html[data-theme='dark'] .discount-summary strong,
 html[data-theme='dark'] .settings-profile-row strong { color: #dce9f7; }
+html[data-theme='dark'] .pricing-input { color: #e5edf7; background: #111d2c; border-color: #34465c; }
 html[data-theme='dark'] .sync-tabs > span:first-child,
 html[data-theme='dark'] .pricing-table thead th,
 html[data-theme='dark'] .property-size-label { color: #a9bdd2; }

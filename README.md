@@ -4,7 +4,7 @@ Single-admin business management system for Google Form responses, clients, serv
 
 ## Features
 
-- Password-protected single-admin login for `udehjudith714@gmail.com`, with a blank email field on sign-in
+- Password-protected single-admin login for with a blank email field on sign-in
 - Obscured password field with show/hide toggle and reset-password flow
 - Split laptop login screen with a floating brand logo over the welcome heading
 - Centered mobile login layout
@@ -44,7 +44,7 @@ Single-admin business management system for Google Form responses, clients, serv
    - `SUPABASE_URL` (or use the existing `VITE_SUPABASE_URL`)
    - `SUPABASE_SERVICE_ROLE_KEY`
    - `GOOGLE_SHEET_URL`
-   - `GOOGLE_SERVICE_ACCOUNT_JSON` or `GOOGLE_API_KEY`, depending on sheet access (`GOOGLE_ACCOUNT_SERVICE_JSON` is also accepted for existing Vercel deployments)
+   - `GOOGLE_SERVICE_ACCOUNT_JSON` or `GOOGLE_API_KEY`, depending on sheet access (`GOOGLE_ACCOUNT_SERVICE_JSON` and `GOOGLE_SERVICE_ACCOUNT_JSON_BASE64` are also accepted)
    - `GOOGLE_RESPONSES_RANGE`, default `Form Responses 1!A:Z`
    - `GOOGLE_RESPONSES_GID` for public CSV access without Google API credentials
 
@@ -58,6 +58,7 @@ Single-admin business management system for Google Form responses, clients, serv
    - `supabase/migrations/004_property_sizes.sql`
    - `supabase/migrations/005_job_discounts_and_sync_client_count.sql`
    - `supabase/migrations/006_client_service_expense_links_and_dates.sql`
+   - `supabase/migrations/20261226113819_business_settings_pricing.sql`
 
 4. In Supabase Authentication, create exactly one user:
 
@@ -98,7 +99,7 @@ Recognised aliases include:
 - Status: `Job Status`, `Request Status`
 - Job notes and additional work: `Any Additional Services`, `Message`, `Details`, `Instructions`
 
-For a private sheet, create a Google service account, share the response spreadsheet with its `client_email` as a Viewer, and save the full service account JSON in Vercel and GitHub Actions as `GOOGLE_SERVICE_ACCOUNT_JSON`. The sync uses this credential before `GOOGLE_API_KEY`.
+For a private sheet, create a Google service account, share the response spreadsheet with its `client_email` as a Viewer, and save the full service account JSON in Vercel and GitHub Actions as `GOOGLE_SERVICE_ACCOUNT_JSON`. If multiline JSON does not save cleanly in an environment, use its base64 encoded value as `GOOGLE_SERVICE_ACCOUNT_JSON_BASE64`. The sync uses this credential before `GOOGLE_API_KEY`.
 
 Without a service account or API key, the sheet must be published/shared for CSV export. An API key does not grant access to a private spreadsheet; use a service account for private customer responses.
 
@@ -106,7 +107,7 @@ Settings can inspect the spreadsheet tabs and detected column headers before imp
 
 ## Branding
 
-`public/essence-mark.svg` is the white transparent mark used in the workspace navigation. `public/essicon.png` remains the sign-in logo and favicon.
+`public/essence-mark.svg` is the white transparent mark used in the workspace navigation. `public/essicon.png` is the sign-in logo, and `public/favicon.svg` is the blue browser icon.
 
 ## Scripts
 

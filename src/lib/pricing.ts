@@ -13,7 +13,9 @@ export const RESIDENTIAL_SIZES = [
 
 export type ResidentialSize = (typeof RESIDENTIAL_SIZES)[number]
 
-export const RESIDENTIAL_PRICES: Record<string, Record<ResidentialSize, number>> = {
+export type ResidentialPrices = Record<string, Record<ResidentialSize, number>>
+
+export const DEFAULT_RESIDENTIAL_PRICES: ResidentialPrices = {
   'Deep Cleaning': {
     'Single room': 35000,
     'Self-contain / Studio': 40000,
@@ -46,13 +48,20 @@ export const RESIDENTIAL_PRICES: Record<string, Record<ResidentialSize, number>>
   },
 }
 
-export function residentialPrice(cleaningType: string, propertySize: string): number | null {
-  const cleaning = Object.keys(RESIDENTIAL_PRICES).find((name) =>
+// Keep the original export for non-React callers that need a default.
+export const RESIDENTIAL_PRICES = DEFAULT_RESIDENTIAL_PRICES
+
+export function residentialPrice(
+  cleaningType: string,
+  propertySize: string,
+  prices: ResidentialPrices = DEFAULT_RESIDENTIAL_PRICES,
+): number | null {
+  const cleaning = Object.keys(prices).find((name) =>
     name.toLowerCase().includes(cleaningType.toLowerCase()) ||
     cleaningType.toLowerCase().includes(name.toLowerCase().replace(' cleaning', '')),
   )
   const size = RESIDENTIAL_SIZES.find((name) => name.toLowerCase() === propertySize.trim().toLowerCase())
-  return cleaning && size ? RESIDENTIAL_PRICES[cleaning][size] : null
+  return cleaning && size ? prices[cleaning][size] : null
 }
 
 export function normalizeResidentialSize(value: string | null | undefined): ResidentialSize | '' {
@@ -69,6 +78,11 @@ export function inferResidentialSize(value: string | null | undefined): Resident
   return normalizeResidentialSize(value)
 }
 
-export function fixedResidentialPrice(cleaningType: string, propertyType: PropertyType | '', propertySize: string): number | null {
-  return propertyType === 'residential' ? residentialPrice(cleaningType, propertySize) : null
+export function fixedResidentialPrice(
+  cleaningType: string,
+  propertyType: PropertyType | '',
+  propertySize: string,
+  prices: ResidentialPrices = DEFAULT_RESIDENTIAL_PRICES,
+): number | null {
+  return propertyType === 'residential' ? residentialPrice(cleaningType, propertySize, prices) : null
 }

@@ -88,6 +88,12 @@ export function AppLayout() {
     setSeenClientSyncId(latestSync.id)
   }
 
+  useEffect(() => {
+    if (!location.pathname.startsWith('/clients') || !latestSync) return
+    window.localStorage.setItem(lastSeenClientSyncKey, latestSync.id)
+    setSeenClientSyncId(latestSync.id)
+  }, [latestSync?.id, location.pathname])
+
   const logout = async () => {
     await signOut()
     navigate('/login', { replace: true })

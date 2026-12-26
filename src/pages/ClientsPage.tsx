@@ -7,6 +7,7 @@ import { dateLabel, initials, todayInput } from '../lib/format'
 import { csvFilename, downloadCsv } from '../lib/csv'
 import { CLEANING_OPTIONS, PROPERTY_OPTIONS, normalizePropertyType, propertyLabel } from '../lib/cleaning'
 import { fixedResidentialPrice, normalizeResidentialSize, RESIDENTIAL_SIZES } from '../lib/pricing'
+import { useResidentialPricing } from '../context/PricingContext'
 import { PageHeader } from '../components/PageHeader'
 import { Modal } from '../components/Modal'
 import { EmptyState } from '../components/EmptyState'
@@ -54,6 +55,7 @@ const emptyForm: ClientForm = {
 }
 
 export function ClientsPage() {
+  const { prices } = useResidentialPricing()
   const clients = useCollection<Client>('clients', 'client_date')
   const jobs = useCollection<Job>('jobs', 'job_date')
   const services = useCollection<Service>('services', 'service_date')
@@ -153,7 +155,7 @@ export function ClientsPage() {
         return
       }
 
-      const servicePrice = fixedResidentialPrice(form.cleaningType, form.propertyType, form.propertySize) ?? 0
+      const servicePrice = fixedResidentialPrice(form.cleaningType, form.propertyType, form.propertySize, prices) ?? 0
       const { data: createdService, error: serviceError } = await supabase
         .from('services')
         .insert({
