@@ -1067,11 +1067,11 @@ code {
 }
 
 .person-cell strong,
-.person-cell span {
+.person-cell > div span {
   display: block;
 }
 
-.person-cell span {
+.person-cell > div span {
   max-width: 230px;
   margin-top: 3px;
   color: var(--muted);
