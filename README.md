@@ -107,7 +107,7 @@ Settings can inspect the spreadsheet tabs and detected column headers before imp
 
 ## Branding
 
-`public/essence-mark.svg` is the white transparent mark used in the workspace navigation. `public/essicon.png` is the sign-in logo, and `public/favicon.svg` is the blue browser icon.
+`public/essence-mark.svg` is the white transparent mark used in the workspace navigation. `public/essicon.png` is the sign-in logo, and `public/favicon.png` is the browser icon supplied for the site.
 
 ## Scripts
 

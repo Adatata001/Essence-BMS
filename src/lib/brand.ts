@@ -1,5 +1,5 @@
 const DEFAULT_LOGO = '/essicon.png'
-const DEFAULT_FAVICON = '/favicon.svg?v=blue'
+const DEFAULT_FAVICON = '/favicon.png?v=uploaded'
 
 export function getBrandLogo(): string {
   return DEFAULT_LOGO
